@@ -1547,7 +1547,7 @@ function calcAlertas() {
   bdg('nb-cxp', abiertas('egreso').filter(f => semaforo(f) === 'r').length);
   bdg('nb-cxc', abiertas('ingreso').filter(f => semaforo(f) === 'r').length);
   bdg('nb-ped', PED.filter(p => p.estado === 'solicitado' && enMiSede(p)).length);
-  bdg('nb-fps', fps.length);
+  bdg('nb-fps', fps.length + (typeof hmGrupos === 'function' ? hmGrupos().filter(g => !g.listo).length : 0) + (typeof nomPendientes === 'function' ? nomPendientes().length : 0));
   bdg('nb-fpe', FPE.filter(x => fpeAbierta(x) && fpeDias(x) <= 2).length || FPE.filter(fpeAbierta).length);
   bdg('nb-alm', almBadge());
   bdg('nb-rev', vivas().filter(f => sinRevisar(f) && String(f.created_at || '').slice(0, 10) >= isoD(new Date(Date.now() - 60 * 86400000))).length);
@@ -1700,7 +1700,10 @@ function rCuentas(tipo) {
 
 // ══ NÓMINA: recibo timbrado y firmado + transferencia firmada por el trabajador ══
 const esNomPersona = f => !!f && f.tipo === 'egreso' && !f.anulado && /^N.MINA COE$/i.test(nomEnt(f.entidad_id).trim()) && /^N.MINA · /i.test(f.descripcion || '');
-const nomPersonaNombre = f => String(f.descripcion || '').split('·')[1]?.trim() || '';
+const nomPersonaNombre = f => /^N.MINA · /i.test(f?.descripcion || '') ? String(f.descripcion).split('·')[1]?.trim() || '' : (nomEnt(f?.entidad_id) || '');
+// Honorarios: cada transferencia pagada necesita su recibo de pago firmado por el prestador
+const hmReciboOk = f => { const d = nomDocDe(f, 'transferencia_firmada'); return !!d && !!d.verificado; };
+const hmReciboFalta = f => { const d = nomDocDe(f, 'transferencia_firmada'); return !d ? 'recibo de pago firmado' : !d.verificado ? 'firma en el recibo de pago' : ''; };
 const NOMDOC = { recibo_nomina: 'Recibo de nómina timbrado y firmado', transferencia_firmada: 'Comprobante de transferencia firmado' };
 const nomDocDe = (f, t) => DOCS.filter(d => d.registro_id === f.id && d.tipo === t).sort((a, b) => String(b.subido_at || '').localeCompare(String(a.subido_at || '')) || String(b.verif_at || '').localeCompare(String(a.verif_at || '')))[0];
 function nomDocsFaltan(f) {
@@ -1799,7 +1802,7 @@ function nomDocSubir(fid, tipo) {
     document.getElementById('ndOk').onclick = async () => {
       const r = await rpcFirmado('fin_nomina_doc_subir', { p_factura: fid, p_tipo: tipo, p_url: u.url, p_sha: u.sha, p_verif: v }, { titulo: NOMDOC[tipo], sub: nomPersonaNombre(f) });
       if (!r) return; CM('mGen');
-      toast(r.verificado ? 'Documento correcto y firmado' : 'Guardado: queda pendiente · ' + (r.faltan || []).join(', '), r.verificado ? 'success' : 'warning');
+      toast(r.verificado ? 'Documento correcto y firmado' : 'Guardado: queda pendiente · ' + (esNomPersona(f) ? (r.faltan || []).join(', ') : 'firma en el recibo de pago'), r.verificado ? 'success' : 'warning');
       await cargarTodo(); if (window._ndVolver === 'fps') { window._ndVolver = null; renderTab(); } else verCuenta(fid);
     };
   };
@@ -1818,7 +1821,7 @@ function nomDocConfirmar(did, fid) {
 async function nomDocConfirmarFirmar(did, fid) {
   const t = document.getElementById('ndT');
   const r = await rpcFirmado('fin_nomina_doc_verificar', { p_doc: did, p_firmado: ndF.checked, p_timbrado: t ? t.checked : null, p_nota: ndN.value }, { titulo: 'Revisión de firma' });
-  if (!r) return; CM('mGen'); toast(r.faltan?.length ? 'Queda pendiente: ' + r.faltan.join(', ') : 'Documentos de nómina completos', r.faltan?.length ? 'warning' : 'success'); await cargarTodo(); if (window._ndVolver === 'fps') { window._ndVolver = null; renderTab(); } else verCuenta(fid);
+  if (!r) return; CM('mGen'); { const f0 = nomCuentaPorId(fid), fal = f0 && !f0._arch && !esNomPersona(f0) ? (r.verificado ? [] : ['firma en el recibo de pago']) : (r.faltan || []); toast(fal.length ? 'Queda pendiente: ' + fal.join(', ') : 'Documentos completos y firmados', fal.length ? 'warning' : 'success'); } await cargarTodo(); if (window._ndVolver === 'fps') { window._ndVolver = null; renderTab(); } else verCuenta(fid);
 }
 function verCuenta(id) {
   const f = FAC.find(x => x.id === id); if (!f) return;
@@ -2925,7 +2928,7 @@ function rFps() {
   const cuerpo = fpsMesProv(L, fpsFecha, fila, cab, 7, 'f', f => num(fpsPagada(f) ? f.monto_pagado : f.monto_total), F => puede('fps') ? `<button class="btn btn-s btn-sm" onclick="correoProveedor('${F[0].entidad_id}','${F[0].id}',null,'factura')">✉ Pedir todas</button>` : '');
   const sel = (k, t) => `<option value="${k}" ${VIEW.fpsOrd === k ? 'selected' : ''}>${t}</option>`;
   const activo = !!(B.q || B.desde || B.hasta || st);
-  const nTot = TOD.length + CTOD.length + HMG.length;
+  const nTot = TOD.length + CTOD.length + HMG.length + nomPendientes().length;
   const chip = (k, t, n) => `<span class="chip ${st === k ? 'act' : ''}" onclick="fpsBusca('st','${st === k ? '' : k}',1)">${t} <b>${n}</b></span>`;
   const buscador = `<div class="almbusca">
     <input type="text" id="fpsB_q" placeholder="🔎 Buscar proveedor, concepto, folio o monto" value="${esc(B.q || '')}" oninput="fpsBusca('q',this.value)">
@@ -4540,8 +4543,9 @@ function extraContable() {
   const row = (n, nv, t, sub, go) => n ? `<div class="aitem ${nv ? 'r' : 'a'}" onclick="${go}"><div style="flex:1;min-width:0"><div class="at"><span class="pri pc">Facturas</span> ${t}</div><div class="am">${sub}</div></div></div>` : '';
   const html = row(F.length, Fv.length, `Solicitar ${F.length} factura(s) de pagos con comprobante`, `${new Set(F.map(f => f.entidad_id)).size} proveedor(es) · ${$$(F.reduce((s, f) => s + num(f.monto_pagado), 0))}${Fv.length ? ` · <b style="color:var(--dg)">${Fv.length} fuera de plazo</b>` : ''}${prox ? ' · próximo límite ' + fmtD(prox) : ''}`, "VIEW.fpsB={q:'',desde:'',hasta:'',st:'pag'};goTab('fps')")
     + row(H.length, Hv.length, `${H.length} factura(s) mensual(es) de honorarios`, H.map(g => esc(g.e.nombre.split(' ')[0]) + ': ' + g.falta[0]).join(' · '), "VIEW.fpsB={q:'',desde:'',hasta:'',st:''};goTab('fps')")
+    + (() => { const N = typeof nomPendientes === 'function' ? nomPendientes() : []; return row(N.length, N.filter(f => diasA(isoD(new Date(new Date(f.fecha_pago + 'T12:00:00').getTime() + 3 * 864e5))) < 0).length, `${N.length} pago(s) de nómina sin recibo timbrado/transferencia firmados`, [...new Set(N.map(nomPersonaNombre))].map(x => esc(x.split(' ')[0])).join(' · '), "VIEW.fpsB={q:'',desde:'',hasta:'',st:''};goTab('fps')"); })()
     + row(C.length, Cv.length, `Solicitar ${C.length} complemento(s) de pago`, `facturas PPD ya pagadas${Cv.length ? ` · <b style="color:var(--dg)">${Cv.length} fuera de plazo</b>` : ''}`, "VIEW.fpsB={q:'',desde:'',hasta:'',st:'comp'};goTab('fps')");
-  return { contable: { html, n: (F.length ? 1 : 0) + (H.length ? 1 : 0) + (C.length ? 1 : 0), v: (Fv.length ? 1 : 0) + (Hv.length ? 1 : 0) + (Cv.length ? 1 : 0) } };
+  return { contable: { html, n: (F.length ? 1 : 0) + (H.length ? 1 : 0) + (C.length ? 1 : 0) + (typeof nomPendientes === 'function' && nomPendientes().length ? 1 : 0), v: (Fv.length ? 1 : 0) + (Hv.length ? 1 : 0) + (Cv.length ? 1 : 0) } };
 }
 const esDeDir = t => t.responsable_id === cu.id || t.responsable_rol === 'direccion' || (!t.responsable_id && t.responsable_rol === cu.rol);
 VIEW.cdQuien = VIEW.cdQuien || 'conta';
@@ -7579,6 +7583,7 @@ function hmGrupo(eid, mes) {
   else if (!fm.solicitado_at && !xml) falta.push('solicitar la factura');
   if (!xml) falta.push('recibir y subir el XML/PDF');
   if (xml && ppd && comps < pagadas.length) falta.push('complemento de pago (la factura es PPD)');
+  pagadas.forEach(f => { const x = hmReciboFalta(f); if (x) falta.push(x + ' (' + fmtD(f.fecha_pago) + ')'); });
   return { e, r, eid, mes, fin, lim, d: diasA(lim), cuentas, pagadas, q1, q2, trans, transSin, yaFact: pagadas.some(tieneXML), fm, habitual, xml, ppd, comps, falta, listo: !falta.length };
 }
 // Grupos a mostrar: el mes en curso y cualquier mes anterior con algo pendiente
@@ -7586,7 +7591,7 @@ function hmGrupos() {
   const mesHoy = hoyISO().slice(0, 7), G = [];
   hmEntes().forEach(e => {
     const meses = new Set([mesHoy]);
-    FAC.filter(f => f.entidad_id === e.id && f.tipo === 'egreso' && !f.anulado && num(f.monto_pagado) > 0.009 && !tieneXML(f)).forEach(f => meses.add(hmMesDe(f.recurrente_periodo || f.fecha_pago || f.fecha_vencimiento)));
+    FAC.filter(f => f.entidad_id === e.id && f.tipo === 'egreso' && !f.anulado && num(f.monto_pagado) > 0.009 && (!tieneXML(f) || (String(f.fecha_pago || '') >= '2026-10-01' && !hmReciboOk(f)))).forEach(f => meses.add(hmMesDe(f.recurrente_periodo || f.fecha_pago || f.fecha_vencimiento)));
     [...meses].filter(Boolean).sort().forEach(k => { const g = hmGrupo(e.id, k); if (k === mesHoy || !g.listo) G.push(g); });
   });
   return G.sort((a, b) => a.mes.localeCompare(b.mes) || a.e.nombre.localeCompare(b.e.nombre));
@@ -7619,8 +7624,11 @@ function cajaHmVerif() {
 }
 function hmTarjeta(g) {
   const k = g.eid + '|' + g.mes, mesTxt = MES_TXT(g.mes), fm = g.fm, conf = num(fm.monto_confirmado);
+  const rec = f => { const d = nomDocDe(f, 'transferencia_firmada'), x = hmReciboFalta(f);
+    return ` · ${!x ? '<span style="color:var(--sc)">✓ recibo firmado</span>' : `<b style="color:var(--dg)">falta ${x}</b>`}${d ? ` <a href="${esc(d.url)}" target="_blank">ver</a>` : ''}`
+      + (puede('cxp') && x ? ` ${d ? `<button class="btn btn-w btn-sm" onclick="window._ndVolver='fps';nomDocConfirmar('${d.id}','${f.id}')">Revisar firma</button> ` : ''}<button class="btn ${d ? 'btn-s' : 'btn-p'} btn-sm" onclick="window._ndVolver='fps';nomDocSubir('${f.id}','transferencia_firmada')">⬆ Recibo firmado</button>` : ''); };
   const q = (f, n, dia) => f && num(f.monto_pagado) > 0.009
-    ? `${$$(f.monto_pagado)} · ${fmtD(f.fecha_pago)}${f.comprobante_pago_url ? ` · <a href="${esc(f.comprobante_pago_url)}" target="_blank">comprobante</a>` : ''}`
+    ? `${$$(f.monto_pagado)} · ${fmtD(f.fecha_pago)}${f.comprobante_pago_url ? ` · <a href="${esc(f.comprobante_pago_url)}" target="_blank">comprobante</a>` : ''}${rec(f)}`
     : `<span style="color:var(--wn)">falta · ${fmtD(dia)}</span>`;
   const dia15 = g.mes + '-15', diaFin = g.fin;
   const t1 = g.q1 && num(g.q1.monto_pagado) > 0.009, t2 = g.q2 && num(g.q2.monto_pagado) > 0.009;
@@ -7640,7 +7648,7 @@ function hmTarjeta(g) {
   const urg = g.listo ? 'ok' : g.d < 0 ? 'r' : g.d <= 3 ? 'a' : '';
   return `<div class="hmcard ${urg}"><div class="hmh"><div><b>${esc(g.e.nombre)}</b><div class="mini">Honorarios · factura mensual de ${mesTxt}${g.e.rfc ? ' · RFC ' + esc(g.e.rfc) : ' · <b style="color:var(--wn)">sin RFC</b>'}</div></div>
       <div style="text-align:right"><b class="amt">${$$(conf || g.trans || g.habitual || 0)}</b><div class="mini" style="${g.d < 0 && !g.listo ? 'color:var(--dg);font-weight:700' : ''}">${g.listo ? '✓ completo' : g.d < 0 ? `venció el ${fmtD(g.lim)}` : `límite ${fmtD(g.lim)} · ${g.d === 0 ? 'HOY' : 'quedan ' + g.d + ' d'}`}</div></div></div>
-    ${hmPaso(t1 && t2, 1, 'Transferencias de la quincena', `Quincena 15: ${q(g.q1, 1, dia15)}<br>Fin de mes: ${q(g.q2, 2, diaFin)}${!t2 && diaFin > g.lim ? `<br><b style="color:var(--wn)">El ${fmtD(diaFin)} es inhábil: transfiere a más tardar el ${fmtD(g.lim)} para que la factura salga en el mes</b>` : ''}`, `<div style="display:flex;flex-direction:column;gap:4px">${!t1 ? upQ(1, dia15) : ''}${!t2 ? upQ(2, diaFin) : ''}</div>`)}
+    ${hmPaso(t1 && t2 && g.pagadas.every(hmReciboOk), 1, 'Transferencias y recibos de pago firmados', `Quincena 15: ${q(g.q1, 1, dia15)}<br>Fin de mes: ${q(g.q2, 2, diaFin)}${!t2 && diaFin > g.lim ? `<br><b style="color:var(--wn)">El ${fmtD(diaFin)} es inhábil: transfiere a más tardar el ${fmtD(g.lim)} para que la factura salga en el mes</b>` : ''}`, `<div style="display:flex;flex-direction:column;gap:4px">${!t1 ? upQ(1, dia15) : ''}${!t2 ? upQ(2, diaFin) : ''}</div>`)}
     ${paso2}${paso3}${paso4}${paso5}
     ${g.falta.length ? `<div class="hmfalta">Le falta: <b>${g.falta.join(' · ')}</b></div>` : ''}</div>`;
 }
@@ -7682,6 +7690,7 @@ async function nomArchGuardar() {
   for (const f of fechas.slice(1)) await rpcConPin('fin_nomina_archivo_alta', { p_persona: persona, p_fecha: f, p_monto: num(naM.value) || null, p_nota: naN.value }, r._pin);
   CM('mGen'); toast(`${fechas.length} quincena(s) agregadas: sube sus documentos`, 'success'); await cargarTodo(); renderTab();
 }
+const nomPendientes = () => nomPagosTodos().filter(f => nomDocsFaltan(f).length);
 function nomSeccion() {
   const mes = hoyISO().slice(0, 7);
   const P = nomPagosTodos().filter(f => String(f.fecha_pago || '').slice(0, 7) === mes || nomDocsFaltan(f).length);
