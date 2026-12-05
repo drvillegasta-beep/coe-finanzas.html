@@ -2906,19 +2906,44 @@ function fpsMesProv(L, fechaDe, fila, cab, ncol, pre, montoDe, accProv) {
   const asc = VIEW.fpsOrd === 'fecha_asc', ks = Object.keys(M).sort((a, b) => asc ? a.localeCompare(b) : b.localeCompare(a));
   const ordP = (a, b) => VIEW.fpsOrd.startsWith('monto') ? b.m - a.m : VIEW.fpsOrd === 'proveedor' ? a.n.localeCompare(b.n) : (b.venc - a.venc) || b.F.length - a.F.length || a.n.localeCompare(b.n);
   return `<table>${cab}<tbody>${ks.map(k => { const F = M[k], mk = pre + k, cerrM = VIEW.fpsMes[mk], tm = F.reduce((s, f) => s + montoDe(f), 0), vm = F.filter(f => diasA(f._x ? f._x.lim : limFps(f)) < 0).length;
-    const G = {}; F.forEach(f => (G[f.entidad_id] = G[f.entidad_id] || []).push(f));
-    const P = Object.entries(G).map(([eid, F2]) => ({ eid, F: F2, n: nomEnt(eid), m: F2.reduce((s, f) => s + montoDe(f), 0), venc: F2.filter(f => diasA(f._x ? f._x.lim : limFps(f)) < 0).length })).sort(ordP);
+    const G = {}; F.forEach(f => { const k = f._pk || f.entidad_id; (G[k] = G[k] || []).push(f); });
+    const P = Object.entries(G).map(([eid, F2]) => ({ eid, F: F2, n: F2[0]._pn || nomEnt(eid), m: F2.reduce((s, f) => s + montoDe(f), 0), venc: F2.filter(f => diasA(f._x ? f._x.lim : limFps(f)) < 0).length })).sort(ordP);
     return `<tr class="grp-hdr fps-mes" style="cursor:pointer" onclick="VIEW.fpsMes['${mk}']=!VIEW.fpsMes['${mk}'];renderTab()"><td>${cerrM ? '▸' : '▾'}</td><td colspan="2"><div class="grp-name">${k === 'sin-fecha' ? 'Sin fecha' : MES_TXT(k)} <span class="bdg bdg-ven" style="margin-left:6px">${F.length} pendiente(s)</span> <span class="mini">${P.length} proveedor(es)${vm ? ` · <b style="color:var(--dg)">${vm} fuera de plazo</b>` : ''}</span></div></td><td class="amt" style="text-align:right">${$$(tm)}</td><td colspan="${ncol - 4}"></td></tr>` + (cerrM ? '' : P.map(p => { const pk = mk + '|' + p.eid, ab = VIEW.fpsAbre[pk];
-      return `<tr class="fps-prov" style="cursor:pointer" onclick="VIEW.fpsAbre['${pk}']=!VIEW.fpsAbre['${pk}'];renderTab()"><td style="padding-left:18px">${ab ? '▾' : '▸'}</td><td colspan="2"><b>${esc(p.n)}</b> <span class="mini">${p.F.length} pendiente(s)${p.venc ? ` · <b style="color:var(--dg)">${p.venc} fuera de plazo</b>` : ''}</span></td><td class="amt" style="text-align:right">${$$(p.m)}</td><td colspan="${ncol - 4}" style="text-align:right" onclick="event.stopPropagation()">${accProv ? accProv(p.F) : ''}</td></tr>${ab ? p.F.map(fila).join('') : ''}`; }).join('')); }).join('')}</tbody></table>`;
+      return `<tr class="fps-prov" style="cursor:pointer" onclick="VIEW.fpsAbre['${pk}']=!VIEW.fpsAbre['${pk}'];renderTab()"><td style="padding-left:18px">${ab ? '▾' : '▸'}</td><td colspan="2"><b>${esc(p.n)}</b> <span class="mini">${p.F.length} pendiente(s)${p.venc ? ` · <b style="color:var(--dg)">${p.venc} fuera de plazo</b>` : ''}</span></td><td class="amt" style="text-align:right">${$$(p.m)}</td><td colspan="${ncol - 4}" style="text-align:right" onclick="event.stopPropagation()">${accProv && !p.F[0]._doc ? accProv(p.F) : ''}</td></tr>${ab ? p.F.map(fila).join('') : ''}`; }).join('')); }).join('')}</tbody></table>`;
+}
+// Trabajadores: honorarios sin factura o sin recibo de pago firmado, y nómina sin recibo timbrado/transferencia firmados
+function fpsDocsPend() {
+  const R = [];
+  hmGrupos().forEach(g => g.pagadas.forEach(f => {
+    const fal = [!tieneXML(f) ? 'factura (XML)' : '', hmReciboFalta(f)].filter(Boolean);
+    if (fal.length) R.push(Object.assign({}, f, { _doc: { tipo: 'hon', falta: fal }, _pn: nomEnt(f.entidad_id) + ' · honorarios', factura_limite: g.fin }));
+  }));
+  nomPendientes().forEach(f => {
+    const nom = nomPersonaNombre(f) || '—';
+    R.push(Object.assign({}, f, { _doc: { tipo: 'nom', falta: nomDocsFaltan(f) }, _pk: 'nom:' + nom, _pn: nom + ' · nómina', factura_limite: isoD(new Date(new Date(f.fecha_pago + 'T12:00:00').getTime() + 3 * 864e5)) }));
+  });
+  return R;
+}
+function fpsFilaDoc(f) {
+  const d = diasA(limFps(f)), x = f._doc, hon = x.tipo === 'hon', up = (t, txt, prim) => `<button class="btn ${prim ? 'btn-p' : 'btn-s'} btn-sm" onclick="window._ndVolver='fps';nomDocSubir('${f.id}','${t}')">⬆ ${txt}</button>`;
+  const acc = !puede('cxp') ? '' : hon
+    ? `${x.falta.includes('factura (XML)') ? `<button class="btn btn-p btn-sm" onclick="fpsSubirFactura('${f.id}')">⬆ XML/PDF</button>` : ''}${hmReciboFalta(f) ? up('transferencia_firmada', 'Recibo firmado', !x.falta.includes('factura (XML)')) : ''}`
+    : `${!nomDocDe(f, 'recibo_nomina')?.verificado ? up('recibo_nomina', 'Recibo', true) : ''}${!nomDocDe(f, 'transferencia_firmada')?.verificado ? up('transferencia_firmada', 'Transferencia', false) : ''}`;
+  return `<tr><td><span class="sem ${d < 0 ? 'r' : d <= 3 ? 'a' : 'v'}"></span></td>
+    <td><span class="bdg ${hon ? 'bdg-aut' : 'bdg-pnd'}">${hon ? 'HONORARIOS' : 'NÓMINA'}</span> <b>${esc(hon ? nomEnt(f.entidad_id) : nomPersonaNombre(f))}</b><div class="mini" style="color:var(--dg)">Falta: ${esc(x.falta.join(' · '))}</div></td>
+    <td><span class="bdg bdg-apr">✓ Pagado</span><div class="mini">${fmtD(f.fecha_pago)}${f.comprobante_pago_url ? ` · <a href="${esc(f.comprobante_pago_url)}" target="_blank">comprobante</a>` : ''}${f._arch ? '' : ` · <a href="#" onclick="event.preventDefault();verCuenta('${f.id}')">ver pago</a>`}</div></td>
+    <td class="amt" style="text-align:right">${$$(f.monto_pagado)}</td>
+    <td>${fmtD(limFps(f))}<div class="mini">${d < 0 ? `<b style="color:var(--dg)">venció hace ${-d} d</b>` : d === 0 ? 'HOY' : 'quedan ' + d + ' d'}</div></td><td class="mini">${hon ? 'factura y recibo firmado' : 'recibo timbrado y transferencia firmados'}</td>
+    <td><div class="rowact">${acc}</div></td></tr>`;
 }
 function rFps() {
   const B = VIEW.fpsB, st = B.st || '';
   const HMX = hmExcluir(), HMG = hmGrupos().filter(g => !g.listo);
   const TOD = vivas().filter(f => porSolicitar(f) && !HMX.has(f.id)), CTOD = complementosPendientes(), ITOD = docsIncompletos();
-  const L = fpsOrdenar(TOD.filter(f => fpsCoincide(f) && (!st || st === 'pag')));
+  const L = fpsOrdenar(TOD.concat(fpsDocsPend()).filter(f => fpsCoincide(f) && (!st || st === 'pag')));
   const C = CTOD.filter(x => fpsCoincide(x.f, ABO.filter(a => a.factura_id === x.f.id && !a.anulado).map(a => String(a.fecha_pago || '').slice(0, 10)).sort().pop()) && (!st || st === 'comp'));
   const pag = L.filter(fpsPagada), tot = pag.reduce((s, f) => s + num(f.monto_pagado), 0), venc = L.filter(f => diasA(limFps(f)) < 0);
-  const fila = f => { const d = diasA(limFps(f)), c = CORR.filter(x => x.factura_id === f.id).sort((a, b) => String(b.enviado_at).localeCompare(String(a.enviado_at)))[0]; return `<tr><td><span class="sem ${d < 0 ? 'r' : d <= 5 ? 'a' : 'v'}"></span></td>
+  const fila = f => { if (f._doc) return fpsFilaDoc(f); const d = diasA(limFps(f)), c = CORR.filter(x => x.factura_id === f.id).sort((a, b) => String(b.enviado_at).localeCompare(String(a.enviado_at)))[0]; return `<tr><td><span class="sem ${d < 0 ? 'r' : d <= 5 ? 'a' : 'v'}"></span></td>
     <td>${fpsNueva(f) ? '<span class="bdg bdg-aut">NUEVA</span> ' : ''}<b>${esc(nomEnt(f.entidad_id))}</b><div class="mini">${esc(f.descripcion)}</div></td>
     <td>${fpsPagada(f) ? `<span class="bdg bdg-apr">✓ Pagado</span><div class="mini">${fmtD(f.fecha_pago)}${f.comprobante_pago_url ? ` · <a href="${esc(f.comprobante_pago_url)}" target="_blank">comprobante</a>` : ''}</div>` : '<span class="bdg bdg-pnd">Sin pago aún</span>'}</td>
     <td class="amt" style="text-align:right">${$$(fpsPagada(f) ? f.monto_pagado : f.monto_total)}</td>
