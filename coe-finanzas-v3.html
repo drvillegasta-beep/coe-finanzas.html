@@ -2120,6 +2120,7 @@ function pgFiltrados() {
     else if (B.st) { if (x.est !== B.st) return false; }
     else if (x.est === 'anul') return false;
     if (B.forma && String(a.metodo || '').toLowerCase() !== B.forma) return false;
+    if (B.nom && !(esNomPersona(f) || /n[oó]mina|honorarios/i.test(f.categoria || '') || ent(f.entidad_id)?.factura_mensual)) return false;
     const d = String(a.fecha_pago || '').slice(0, 10);
     if (B.de && d < B.de) return false; if (B.a && d > B.a) return false;
     if (qq) { const h = [nomEnt(f.entidad_id), f.descripcion, f.numero_factura, f.uuid_cfdi, f.categoria, a.referencia, a.metodo, a.notas, String(a.monto), num(a.monto).toFixed(2), fmtD(a.fecha_pago), PG_EST[x.est][0], nomUsr(a.firma1_por || a.created_by)].join(' ').toLowerCase(); if (!qq.split(/\s+/).every(w => h.includes(w))) return false; }
@@ -2128,7 +2129,7 @@ function pgFiltrados() {
 }
 function rPagos() {
   window._pgDup = pagosDuplicados();
-  const B = VIEW.pgB, L = pgFiltrados(), buscando = !!(String(B.q || '').trim() || B.de || B.a);
+  const B = VIEW.pgB, L = pgFiltrados(), buscando = !!(String(B.q || '').trim() || B.de || B.a || B.nom);
   const base = ABO.map(pagoInfo).filter(x => !B.tipo || (x.f.tipo || 'egreso') === B.tipo), cnt = k => k === 'confac' ? base.filter(x => x.est === 'comp' && x.fac === 'fac').length : base.filter(x => k ? x.est === k : x.est !== 'anul').length;
   const tot = L.filter(x => !x.a.anulado).reduce((s, x) => s + num(x.a.monto), 0);
   const formas = [...new Set(ABO.map(a => String(a.metodo || '').toLowerCase()).filter(Boolean))].sort();
@@ -2151,7 +2152,7 @@ function rPagos() {
   const cobrosCaja = B.tipo !== 'egreso' ? cobrosProgramados() : '';
   return `<div class="ph"><div><div class="ptit">Pagos y cobros</div><div class="psub">Por mes y proveedor · toca un mes o un proveedor para desplegarlo</div></div><button class="btn btn-s btn-sm" onclick="expPagos()">Excel (lo filtrado)</button></div>
   <div class="pad">${cobrosCaja}<div class="tc"><div class="ttb" style="gap:10px;flex-wrap:wrap">
-    <div class="chips">${[['egreso', 'Pagos realizados'], ['ingreso', 'Cobros'], ['', 'Todos']].map(([k, t]) => `<span class="chip ${B.tipo === k ? 'act' : ''}" onclick="pgBusca('tipo','${k}',1)">${t}</span>`).join('')}</div>
+    <div class="chips">${[['egreso', 'Pagos realizados'], ['ingreso', 'Cobros'], ['', 'Todos']].map(([k, t]) => `<span class="chip ${B.tipo === k ? 'act' : ''}" onclick="pgBusca('tipo','${k}',1)">${t}</span>`).join('')}<span class="chip ${B.nom ? 'act' : ''}" onclick="VIEW.pgB.nom=!VIEW.pgB.nom;VIEW.pgMes={};renderTab()">👥 Nómina y honorarios</span></div>
     <input class="sbox" id="pgB_q" type="text" placeholder="Buscar proveedor, concepto, folio, monto, referencia…" value="${esc(B.q || '')}" oninput="pgBusca('q',this.value)" style="min-width:240px;flex:1">
     <select class="fsel" style="width:auto" onchange="pgBusca('forma',this.value,1)"><option value="">Toda forma de pago</option>${formas.map(f => `<option value="${esc(f)}" ${B.forma === f ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
     <span class="mini" style="display:inline-flex;gap:6px;align-items:center">Del <input type="date" class="fsel" style="width:auto" value="${B.de || ''}" onchange="pgBusca('de',this.value,1)"> al <input type="date" class="fsel" style="width:auto" value="${B.a || ''}" onchange="pgBusca('a',this.value,1)"></span>
