@@ -1377,6 +1377,7 @@ async function cargarTodo(silencioso) {
   INV = { farProd: r[17] || [], farLotes: r[18] || [], farPed: r[19] || [], quiInv: r[20] || [], quiLotes: r[21] || [], quiLentes: r[22] || [], quiPed: r[23] || [], farSol: r[24] || [], qxMat: r[25] || [], qxLot: r[26] || [], qxLio: r[27] || [], qxUb: r[28] || [], farMov: r[29] || [], quiLio: r[30] || [], ctl: r[31] || [], farCnt: r[32] || [], qxCnt: r[33] || [] };
   FM = r[r.length - 1] || [];
   try { NOM_ARCH = await q('fin_nomina_archivo', x => x.order('fecha_pago')) || []; } catch { NOM_ARCH = []; }
+  try { const { data } = await sb.rpc('fin_seguimiento_perdido', { p_crear: false }); if (data) SEGP = data; } catch { }
   r[10].forEach(c => { CFG[c.clave] = c.valor; });
   if (!RS.length) RS = [{ id: null, nombre: 'José Antonio Villegas Ávila', rfc: 'VIAA870425115' }];
   const crit = FALLO_CARGA.filter(t => /^fin_/.test(t));
@@ -3628,6 +3629,7 @@ function dashDirectorFin(sel) {
         ${s.ing ? `<div class="prog" style="height:5px;margin-top:3px"><div style="width:${Math.round(s.ing / maxB * 100)}%;background:var(--sc)"></div></div>` : ''}${s.rc ? `<div class="mini">+ ${s.rc} recurrente(s) sin monto</div>` : ''}</div>`).join('') + `<div class="mini"><span class="cal-dot" style="background:var(--wn)"></span> por pagar <span class="cal-dot" style="background:var(--sc)"></span> ingreso estimado de cajas (promedio del mes × 6 días)</div>`)}
       ${caja('Equipo hoy', (() => { const F = equipoResp().map(k => filaEquipo(k, hoyISO())); return F.length ? `<table><thead><tr><th>Responsable</th><th style="text-align:right">Venc.</th><th style="text-align:right">Críticos</th><th style="text-align:right">Atraso</th><th>Día</th></tr></thead><tbody>${F.map(f => `<tr style="cursor:pointer" onclick="VIEW.pAmb='equipo';VIEW.pResp='${f.k}';goTab('tar')"><td>${esc(f.nombre)}</td><td style="text-align:right">${f.vencidos}</td><td style="text-align:right;${f.criticos ? 'color:var(--dg);font-weight:800' : ''}">${f.criticos}</td><td style="text-align:right">${f.prom} d</td><td>${f.esDir ? '' : f.cierre ? '<span class="bdg bdg-apr">cerrado</span>' : '<span class="bdg bdg-pnd">abierto</span>'}</td></tr>`).join('')}</tbody></table>` : '<div class="mini">Sin pendientes asignados</div>'; })() + `<div class="mini" style="margin-top:10px">Cumplimiento a tiempo del mes: <b style="color:${pct >= 90 ? 'var(--sc)' : pct >= 70 ? 'var(--wn)' : 'var(--dg)'}">${pct}%</b> · ${d.noCump.length} no cumplidos</div>`, `<div style="display:flex;gap:6px"><button class="btn btn-s btn-sm" onclick="reporteDia()">Reporte del día</button><button class="btn btn-s btn-sm" onclick="goTab('rep')">Desempeño</button></div>`)}
       ${cajaHmVerif()}${cajaNomDocs()}
+      ${cajaSeguimiento(true)}
       ${caja('Críticos vencidos del equipo', lista(TAR.filter(t => vencidaT(t) && t.prioridad === 'critico').sort(ordenPend).slice(0, 6), t => `<div class="aitem r" onclick="verPendiente('${t.id}')"><div><div class="at">${esc(t.titulo)}</div><div class="am">${esc(respNom(respKey(t)))} · atraso ${atraso(t)} d · ${esc(t.ultimo_avance || 'sin avance')}</div></div></div>`, 'Sin críticos vencidos'), puede('tareas') ? `<button class="btn btn-s btn-sm" onclick="nuevoPendiente()">+ Asignar</button>` : '')}
       ${caja('Mayores saldos por proveedor', topProv.length ? `<table><tbody>${topProv.map(([e, s]) => `<tr><td>${esc(nomEnt(e))}</td><td class="amt" style="text-align:right">${$$(s)}</td></tr>`).join('')}</tbody></table>` : '<div class="mini">Sin saldos</div>')}
       ${caja('Caja y observaciones', `<div class="kv"><b>Último cierre</b><div>${ult ? fmtD(ult.fecha) + ' · ' + $$(ult.corte_total) + (Math.abs(num(ult.diferencia)) > 0.5 ? ' · <span style="color:var(--dg)">diferencia ' + $$(ult.diferencia) + '</span>' : '') : 'Sin cierres aún'}</div><b>Ingreso de cajas (mes)</b><div>${$$(cajaMes.reduce((s, c) => s + num(c.corte_total), 0))}</div><b>Observaciones abiertas</b><div>${obs.length}</div></div>` + lista(obs.slice(0, 4), f => `<div class="aitem" onclick="verCuenta('${f.id}')"><div><div class="at">${esc(nomEnt(f.entidad_id))}</div><div class="am">${esc(f.revision_nota || '')}</div></div></div>`, 'Sin observaciones'))}
@@ -3827,6 +3829,92 @@ function verFaltantes(tipo) {
   const g = {}; T[1].forEach(x => (g[x.cat] = g[x.cat] || []).push(x));
   modal(T[0] + ` (${T[1].length})`, T[1].length ? Object.entries(g).map(([c, L]) => `<h4 style="margin:4px 0 8px;font-size:13px">${CAT_F[c]} (${L.length})</h4><div class="alist" style="margin-bottom:14px">${L.sort((a, b) => a.d - b.d).map(x => `<div class="aitem ${x.d < 0 || x.crit ? 'r' : x.d === 0 ? 'a' : 'i'}" onclick="CM('mGen');${x.go}"><div><div class="at">${esc(x.t)}</div><div class="am">${x.m}</div></div></div>`).join('')}</div>`).join('') : '<div class="emp">✓ Nada aquí</div>', '', 'lg');
 }
+// ── Funciones del puesto de Contadora: qué hace, qué día, dónde y cómo va ──
+const CRONO_M = [['edo_cuenta', 5, 'Estados de cuenta y XML al contador externo', 'Acuse de envío'], ['conc_banc', 10, 'Conciliación bancaria de todas las cuentas', 'Conciliación firmada'], ['flujo', 10, 'Flujo de efectivo proyectado del mes', 'Flujo mensual'],
+  ['edo_result', 12, 'Estado de resultados por área', 'Estado de resultados'], ['presupuesto', 12, 'Presupuesto vs. gasto real y desviaciones', 'Informe de desviación'], ['inv_farm', 15, 'Inventario de farmacia y parcial de óptica; pedido mensual de quirófano', 'Acta de inventario y orden de compra'],
+  ['conteo_qx', 15, 'Conteo físico de insumos de Quirófano', 'Acta de conteo'], ['isr_iva', 17, 'Pago provisional ISR y declaración de IVA (SAT)', 'Acuse SAT y línea de captura pagada'], ['diot', 17, 'DIOT · operaciones con terceros (SAT)', 'Acuse DIOT'],
+  ['ret_isr', 17, 'Entero de retenciones de ISR (nómina y honorarios)', 'Acuse SAT'], ['sua', 17, 'Pago SUA · IMSS e Infonavit (meses nones, bimestral)', 'Comprobante SUA'], ['plan_compras', 18, 'Planeación de pedidos de medicamentos y óptica', 'Plan de compras'],
+  ['inv_concil', 20, 'Conciliación contable de inventarios y mermas', 'Ajuste y actas'], ['polizas', 22, 'Pago de pólizas y servicios mensuales', 'Comprobantes'], ['antiguedad', 25, 'Antigüedad de cuentas por cobrar y por pagar', 'Reporte de antigüedad'],
+  ['incidencias', 28, 'Informe de incidencias de personal', 'Informe de incidencias'], ['depreciacion', 28, 'Depreciación de activos fijos', 'Cálculo de depreciación'], ['cierre', 30, 'Cierre contable y reporte mensual a Dirección', 'Balanza y tablero'],
+  ['fact_pend', 31, 'Facturas por solicitar en cero (último día hábil)', 'Lista en cero']];
+const DSEM = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+function funcionesContadora(U) {
+  const hoy = hoyISO(), ayer = isoD(new Date(Date.now() - 864e5)), mes = hoy.slice(0, 7);
+  const est = (n, txtMal, txtOk, venc) => n ? { s: venc ? 'venc' : 'pend', txt: txtMal.replace('#', n) } : { s: 'ok', txt: txtOk || 'al corriente' };
+  const I = (() => { try { return faltantesContadora(U); } catch { return []; } })();
+  const ultT = re => TAR.filter(t => esDe(t, U) && re.test(t.titulo || '')).sort((a, b) => String(b.fecha_limite).localeCompare(String(a.fecha_limite)));
+  const tEst = L => { const ab = L.filter(abiertaT), v = ab.filter(t => diasA(t.fecha_limite) < 0); return v.length ? { s: 'venc', txt: `${v.length} sin hacer · el más antiguo del ${fmtD(v[v.length - 1].fecha_limite)}` } : ab.length ? { s: 'pend', txt: 'toca el ' + fmtD(ab[ab.length - 1].fecha_limite) } : L.length ? { s: 'ok', txt: 'último hecho ' + fmtD(String(L[0].cumplida_at || L[0].fecha_limite).slice(0, 10)) } : { s: 'na', txt: '' }; };
+  const F = [];
+  const add = (o) => F.push(o);
+  // Diarias (lunes a sábado)
+  add({ g: 'd', cuando: 'Diario · 9:00', t: 'Abrir «Mi día» y atender primero lo vencido y crítico', donde: 'Tablero · Mi día', ev: 'Sin vencidos al final del día', go: "goTab('dash')", e: (() => { const v = I.filter(x => x.d < 0); return est(v.length, '# asunto(s) vencido(s)', 'sin vencidos', true); })() });
+  add({ g: 'd', cuando: 'Diario', t: 'Registrar cada pago del día con su comprobante (transferencia o recibo firmado)', donde: 'Por pagar · Recurrentes', ev: 'Comprobante anexo al pago', go: "goTab('cxp')", e: (() => { const p = I.filter(x => x.cat === 'pago' && x.d <= 0); return est(p.length, '# pago(s) para hoy o atrasados', '', p.some(x => x.d < 0)); })() });
+  add({ g: 'd', cuando: 'Diario', t: 'Revisar el ingreso diario y los cortes de caja de COE Conciliación', donde: 'Ingreso diario', ev: 'Cortes revisados', go: "goTab('ingd')", e: (() => { const L = (CIE || []).filter(c => String(c.fecha) === ayer); return new Date(ayer + 'T12:00:00').getDay() === 0 ? { s: 'ok', txt: 'domingo' } : L.length ? { s: 'ok', txt: 'cierre de ayer recibido' } : { s: 'pend', txt: 'sin cierre de caja de ayer: pregunta a las cajeras' }; })() });
+  add({ g: 'd', cuando: 'Diario', t: 'Subir facturas que lleguen (XML + PDF) y revisar lo capturado en «Por revisar»', donde: 'Por pagar · Por revisar', ev: 'XML ligado a su cuenta', go: "goTab('rev')", e: (() => { const n = vivas().filter(f => typeof sinRevisar === 'function' && sinRevisar(f)).length; return est(n, '# por revisar'); })() });
+  add({ g: 'd', cuando: 'Diario · antes de 18:30', t: 'Enviar el cierre del día', donde: 'Botón «Cierre del día»', ev: 'Cierre enviado', go: "goTab('dash')", e: new Date().getDay() === 0 ? { s: 'ok', txt: 'domingo' } : CJ.some(c => c.usuario_id === U.id && c.fecha === hoy) ? { s: 'ok', txt: 'enviado hoy' } : { s: new Date().getHours() >= 18 ? 'venc' : 'pend', txt: 'falta enviarlo hoy' } });
+  // Semanales
+  add({ g: 's', dow: 1, cuando: 'Lunes (martes si es feriado)', t: 'Conteo de inventario de farmacia y almacén', donde: 'Tablero · Inventario', ev: 'Conteo capturado', go: "goTab('alm')", e: tEst(ultT(/conteo semanal de inventario/i)) });
+  add({ g: 's', dow: 4, cuando: 'Jueves', t: 'Proponer al Director los pagos de la semana', donde: 'Propuesta de pagos', ev: 'Propuesta firmada', go: "goTab('prop')", e: (() => { const n = abiertas('egreso').filter(f => f.fecha_vencimiento && !f.propuesta_pago && !f.recurrente_id && f.origen !== 'nomina' && diasA(f.fecha_vencimiento) <= 7).length; return est(n, '# cuenta(s) por vencer sin proponer', '', abiertas('egreso').some(f => f.fecha_vencimiento && !f.propuesta_pago && !f.recurrente_id && f.origen !== 'nomina' && diasA(f.fecha_vencimiento) < 0)); })() });
+  add({ g: 's', dow: 5, cuando: 'Viernes', t: 'Revisar pedidos abiertos y medicamento/insumos acabados sin pedido', donde: 'Pedidos y órdenes', ev: 'Cada faltante con pedido', go: "goTab('ped')", e: (() => { const n = ['far', 'alm', 'qui'].reduce((s, a) => s + datosInventario(a).acabado.filter(x => !x.pedido).length, 0); return est(n, '# acabado(s) sin pedido', '', true); })() });
+  add({ g: 's', dow: 6, cuando: 'Sábado', t: 'Informe semanal (se congela el viernes 18:30 para tu evaluación)', donde: 'Botón «Generar informe»', ev: 'Informe entregado', go: "generarInforme('semanal')", e: tEst(TAR.filter(t => esDe(t, U) && t.plantilla === 'semanal')) });
+  // Quincenales
+  add({ g: 'q', cuando: 'Días 15 y último · 3 días para documentos', t: 'Nómina: registrar el pago y subir recibo timbrado firmado y transferencia firmada', donde: 'Facturas por solicitar · Nómina', ev: 'Recibo y transferencia firmados', go: "goTab('fps')", e: (() => { const N = nomPendientes(); return est(N.length, '# pago(s) sin documentos firmados', '', N.some(f => diasA(f.fecha_pago) < -3)); })() });
+  add({ g: 'q', cuando: 'Días 15 y último', t: 'Honorarios: capturar monto, transferir, pedir factura y recibo de pago firmado', donde: 'Facturas por solicitar · Honorarios', ev: 'Factura XML y recibo firmado', go: "goTab('fps')", e: (() => { const G = hmGrupos().filter(g => !g.listo); return est(G.length, '# prestador(es)/mes incompleto(s)', '', G.some(g => g.mes < mes)); })() });
+  add({ g: 'q', cuando: 'Cada 15 días', t: 'Conteo de críticos de quirófano (lo avisa COE Quirófano)', donde: 'Pendientes', ev: 'Conteo hecho', go: "goTab('tar')", e: tEst(TAR.filter(t => t.origen === 'quirofano' && /conteo/i.test(t.titulo || ''))) });
+  // Mensuales (cronograma contable)
+  add({ g: 'm', dia: 3, cuando: 'Primeros días del mes', t: 'Inventario de óptica', donde: 'Inventario', ev: 'Acta de inventario', go: "goTab('alm')", e: { s: 'na', txt: '' } });
+  CRONO_M.forEach(([cl, dia, t, ev]) => {
+    const L = TAR.filter(x => x.origen === 'cronograma' && x.clave === cl).sort((a, b) => String(b.fecha_limite).localeCompare(String(a.fecha_limite)));
+    const atr = L.filter(x => abiertaT(x) && diasA(x.fecha_limite) < 0), act = L.find(x => String(x.fecha_limite).slice(0, 7) === mes);
+    const e = atr.length ? { s: 'venc', txt: `${atr.length} mes(es) sin entregar` } : act ? (abiertaT(act) ? { s: 'pend', txt: 'toca el ' + fmtD(act.fecha_limite) } : { s: 'ok', txt: 'entregado ' + fmtD(String(act.cumplida_at || '').slice(0, 10)) }) : { s: 'na', txt: '' };
+    add({ g: 'm', dia, cuando: dia >= 30 ? 'Fin de mes' : 'Día ' + dia, t, donde: 'Pendientes · cronograma', ev, go: act ? `verPendiente('${act.id}')` : "goTab('tar')", e });
+  });
+  return F;
+}
+const FUN_G = { d: 'Diarias (lunes a sábado)', s: 'Semanales', q: 'Quincenales', m: 'Mensuales (cronograma contable)' };
+const FUN_S = { ok: ['✓', 'var(--sc)'], pend: ['●', 'var(--wn)'], venc: ['✗', 'var(--dg)'], na: ['·', 'var(--tm)'] };
+function funTocaEl(f, d) { // ¿la función toca en la fecha d (Date)?
+  const dd = d.getDate(), ult = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), dow = d.getDay();
+  if (f.g === 'd') return dow !== 0;
+  if (f.g === 's') return dow === f.dow;
+  if (f.g === 'q') return dd === 15 || dd === ult;
+  return Math.min(f.dia, ult) === dd;
+}
+function cajaFunciones(U) {
+  const F = funcionesContadora(U), hoy = new Date(), venc = F.filter(f => f.e.s === 'venc');
+  const fila = f => `<div class="aitem ${f.e.s === 'venc' ? 'r' : f.e.s === 'pend' ? 'a' : ''}" onclick="${f.go}"><span style="color:${FUN_S[f.e.s][1]};font-weight:800;width:16px;text-align:center">${FUN_S[f.e.s][0]}</span><div style="flex:1"><div class="at">${esc(f.t)}</div><div class="am">${esc(f.cuando)} · ${esc(f.donde)}${f.e.txt ? ' · <b style="color:' + FUN_S[f.e.s][1] + '">' + esc(f.e.txt) + '</b>' : ''}</div></div></div>`;
+  const hoyL = F.filter(f => funTocaEl(f, hoy) || (f.e.s === 'venc'));
+  const lun = new Date(hoy); lun.setDate(hoy.getDate() - ((hoy.getDay() + 6) % 7));
+  const sem = Array.from({ length: 7 }, (_, i) => { const d = new Date(lun); d.setDate(lun.getDate() + i); return d; });
+  const tira = `<div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:10px 0 14px">${sem.map(d => { const L = F.filter(f => f.g !== 'd' && funTocaEl(f, d)), esH = isoD(d) === isoD(hoy);
+    return `<div style="border:1px solid ${esH ? 'var(--or)' : 'rgba(128,128,128,.28)'};border-radius:8px;padding:6px;min-height:70px;font-size:11px"><b>${DSEM[d.getDay()]} ${d.getDate()}</b>${d.getDay() ? '<div class="mini">+ diarias</div>' : '<div class="mini">descanso</div>'}${L.map(f => `<div style="margin-top:3px;color:${FUN_S[f.e.s][1]}">• ${esc(f.t.split(/[:(·]/)[0].slice(0, 42))}</div>`).join('')}</div>`; }).join('')}</div>`;
+  const todas = Object.entries(FUN_G).map(([g, tt]) => `<h4 style="margin:12px 0 6px;font-size:12.5px">${tt}</h4><div class="alist">${F.filter(f => f.g === g).map(fila).join('')}</div>`).join('');
+  return `<div class="cfg-section" style="margin-top:20px"><h3 style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>📋 Mis funciones · hoy ${DSEM[hoy.getDay()]} ${hoy.getDate()}${venc.length ? ` <span class="bdg bdg-rch">${venc.length} función(es) atrasada(s)</span>` : ' <span class="bdg bdg-apr">al corriente</span>'}</span><button class="btn btn-s btn-sm" onclick="imprimirManualPuesto()">🖨 Manual del puesto</button></h3><div class="body">
+    <div class="alist">${hoyL.map(fila).join('') || '<div class="mini">Nada programado para hoy</div>'}</div>
+    <div class="mini" style="margin-top:14px"><b>Esta semana</b> (además de las diarias)</div>${tira}
+    <details><summary style="cursor:pointer;font-weight:700">Todas mis funciones (${F.length})</summary>${todas}</details>
+    <div class="mini" style="margin-top:10px">Regla: todo asunto que pase <b>2 días vencido sin avance</b> se reporta automáticamente al Director a las 19:45. Registrar un avance con motivo en el pendiente lo evita.</div></div></div>`;
+}
+function imprimirManualPuesto() {
+  const U = sujetoDash(), F = funcionesContadora(U);
+  const cuerpo = `<div class="kv"><b>Puesto</b><div>Contador(a) administrador(a)</div><b>Reporta a</b><div>Director General · Dirección (Subdirectora)</div><b>Sistema</b><div>COE Finanzas (tablero «Mi día»), COE Conciliación, COE Nómina, COE Farmacia, COE Quirófano</div><b>Horario</b><div>Lunes a sábado · cierre del día antes de las 18:30</div></div>`
+    + Object.entries(FUN_G).map(([g, tt]) => `<h3 style="font-size:12.5px;margin:12px 0 2px">${tt}</h3><table><thead><tr><th style="width:22%">Cuándo</th><th>Función</th><th style="width:22%">Dónde</th><th style="width:20%">Evidencia</th></tr></thead><tbody>${F.filter(f => f.g === g).map(f => `<tr><td>${esc(f.cuando)}</td><td>${esc(f.t)}</td><td>${esc(f.donde)}</td><td>${esc(f.ev)}</td></tr>`).join('')}</tbody></table>`).join('')
+    + `<h3 style="font-size:12.5px;margin:12px 0 2px">Reglas</h3><div class="p" style="margin:4px 0">1. Todo movimiento se firma con tu PIN y lleva documento probatorio (factura XML+PDF, comprobante, evidencia). 2. Un pendiente solo se cumple con evidencia; si no puedes, registra avance con motivo y nueva fecha. 3. Facturas de pagos hechos: conseguirlas antes del último día hábil del mes. 4. Nómina: recibo timbrado y transferencia firmados por el trabajador a más tardar 3 días después del pago. 5. Lo que pase 2 días vencido sin avance se reporta al Director a las 19:45 y cuenta en tu evaluación mensual.</div>
+    <div class="firmas"><div>Recibí y entiendo mis funciones<br>${esc(U.nombre || '')}</div><div>Director General<br>Dr. José Antonio Villegas Ávila</div></div>`;
+  imprimir('Manual del puesto · Contador(a) administrador(a)', cuerpo);
+}
+// ── Seguimiento perdido (se reporta al Director) ──
+let SEGP = { total: 0, items: [] };
+const SEG_ICO = { pendiente: '📌', factura: '🧾', cierre: '🌙', pedido: '📦', pago: '💸' };
+function segAbrir(x) { return x.tipo === 'pendiente' ? `verPendiente('${x.id}')` : x.tipo === 'factura' || x.tipo === 'pago' ? `verCuenta('${x.id}')` : x.tipo === 'pedido' ? `verPedido('${x.id}')` : "goTab('dash')"; }
+function cajaSeguimiento(paraDirector) {
+  const L = (SEGP.items || []).slice().sort((a, b) => (b.critico - a.critico) || (b.dias - a.dias));
+  const cnt = {}; L.forEach(x => cnt[x.tipo] = (cnt[x.tipo] || 0) + 1);
+  return caja(`${paraDirector ? 'Seguimiento perdido · Contadora' : 'Lo que se reporta al Director hoy'} (${L.length})`,
+    (L.length ? `<div class="mini" style="margin-bottom:8px">${Object.entries(cnt).map(([k, n]) => `${SEG_ICO[k] || '•'} ${n} ${{ pendiente: 'pendientes sin avance', factura: 'facturas no conseguidas', cierre: 'cierres no enviados', pedido: 'pedidos detenidos', pago: 'cuentas vencidas sin proponer' }[k] || k}`).join(' · ')}</div>` : '')
+    + lista(L.slice(0, paraDirector ? 12 : 8), x => `<div class="aitem ${x.critico ? 'r' : 'a'}" onclick="${segAbrir(x)}"><div style="flex:1"><div class="at">${SEG_ICO[x.tipo] || '•'} ${esc(x.txt)}</div></div></div>`, 'Nada perdido: todo con seguimiento')
+    + (L.length > (paraDirector ? 12 : 8) ? `<div class="mini" style="margin-top:6px">+ ${L.length - (paraDirector ? 12 : 8)} más · reporte completo en tus pendientes a las 19:45</div>` : ''));
+}
 // Pago registrado en las últimas 48 h que ya pide factura: va arriba con etiqueta NUEVA
 const fpsNueva = f => Date.now() - new Date(f.created_at || 0).getTime() < 48 * 3600e3;
 function dashContadora(sel) {
@@ -3853,13 +3941,14 @@ function dashContadora(sel) {
       <div class="dc kc"><div class="dlbl" style="color:${colPct(cu2.pct)}">Mi cumplimiento</div><div class="dval" style="color:${colPct(cu2.pct)}">${cu2.pct}%</div><div class="dmta">${cu2.ok} de ${cu2.tot} este mes</div>
         <details class="kdet"><summary>Criterios de cumplimiento</summary>${cu2.C.map(([t, o, n, h]) => `<div class="kcr"><div><b>${t}</b><div class="mini">${h}</div></div><span style="color:${n ? colPct(Math.round(o / n * 100)) : 'var(--tm)'}">${o}/${n}</span></div>`).join('')}<div class="mini" style="margin-top:6px">Lo que no se registra a tiempo (comprobante, factura, evidencia o cierre) cuenta como no cumplido.</div></details></div>
     </div>
+    ${cajaFunciones(U)}
     ${avisos.length ? `<div class="cfg-section avbox"><h3 style="display:flex;justify-content:space-between;align-items:center">⚠ Lo que te falta o está por faltarte <button class="btn btn-s btn-sm" onclick="verFaltantes('venc')">Ver vencidos</button></h3><div class="body"><div class="avgrid">${avisos.map(x => `<div class="aitem ${x.d < 0 || x.crit ? 'r' : x.d === 0 ? 'a' : 'i'}" onclick="${x.go}"><div><div class="at"><span class="mini" style="text-transform:uppercase;letter-spacing:.4px">${CAT_F[x.cat]}</span><br>${esc(x.t)}</div><div class="am">${x.m}</div></div></div>`).join('')}</div></div></div>` : ''}
     <div style="margin-top:20px">${calSemaforo(misT)}${tablaDia(misT)}</div>
     <div class="cfgg" style="margin-top:20px"><div id="inv-far">${cajaInventario('far')}</div><div id="inv-alm">${cajaInventario('alm')}</div><div id="inv-qui">${cajaInventario('qui')}</div></div>
     <div class="cfgg" style="margin-top:20px">
       ${cajaSolicitudesBaja()}
       ${(() => { const C = complementosPendientes(); return caja(`Complementos de pago por solicitar (${C.length})`, lista(C.slice(0, 8), x => `<div class="aitem ${x.d < 0 ? 'r' : 'a'}" onclick="verCuenta('${x.f.id}')"><div style="flex:1"><div class="at">${esc(nomEnt(x.f.entidad_id))} · faltan ${x.falta} de ${x.pg}</div><div class="am">${esc(x.f.numero_factura || x.f.descripcion)} · pagado ${$$(x.f.monto_pagado)} · límite ${fmtD(x.lim)}${x.d < 0 ? ' · <b>vencido</b>' : ' · quedan ' + x.d + ' d'}</div></div><div class="rowact" onclick="event.stopPropagation()"><button class="btn btn-s btn-sm" onclick="correoProveedor('${x.f.entidad_id}','${x.f.id}',null,'aclaracion')">✉</button><button class="btn btn-p btn-sm" onclick="openUpload('${x.f.id}')">⬆ Complemento</button></div></div>`, 'Sin complementos pendientes'), `<button class="btn btn-s btn-sm" onclick="goTab('fps')">Ver todos</button>`); })()}
-      ${cajaHmVerif()}${cajaNomDocs()}
+      ${cajaSeguimiento(false)}${cajaHmVerif()}${cajaNomDocs()}
       ${caja(`Facturas por solicitar (${fps.length})${fps.filter(fpsNueva).length ? ' · ' + fps.filter(fpsNueva).length + ' nueva(s)' : ''}`, lista(fps.slice().sort((a, b) => (fpsNueva(b) - fpsNueva(a)) || limFps(a).localeCompare(limFps(b))).slice(0, Math.max(8, fps.filter(fpsNueva).length)), f => `<div class="aitem ${diasA(limFps(f)) < 0 ? 'r' : 'a'}" onclick="verCuenta('${f.id}')"><div style="flex:1"><div class="at">${fpsNueva(f) ? '<span class="bdg bdg-aut">NUEVA</span> ' : ''}${esc(nomEnt(f.entidad_id))} · ${$$(f.monto_pagado)}</div><div class="am">${esc(f.descripcion)} · pagado ${fmtD(f.fecha_pago)} · límite ${fmtD(limFps(f))}</div></div><div class="rowact" onclick="event.stopPropagation()"><button class="btn btn-s btn-sm" onclick="correoProveedor('${f.entidad_id}','${f.id}',null,'factura')">✉</button><button class="btn btn-p btn-sm" onclick="openUpload('${f.id}')">⬆ XML</button></div></div>`, 'Lista en cero'), `<button class="btn btn-s btn-sm" onclick="goTab('fps')">Ver todas</button>`)}
       ${(() => { const cobV = abiertas('ingreso').filter(f => semaforo(f) === 'r'); return caja(`Cobros vencidos (${cobV.length})`, lista(cobV, f => `<div class="aitem r" onclick="verCuenta('${f.id}')"><div><div class="at">${esc(nomEnt(f.entidad_id))} · ${$$(saldo(f))}</div><div class="am">${esc(f.descripcion)} · venció ${fmtD(f.fecha_vencimiento)}</div></div></div>`, 'Sin cobros vencidos')); })()}
     </div>
