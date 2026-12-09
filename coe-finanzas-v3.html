@@ -3793,7 +3793,7 @@ function faltantesContadora(U) {
     I.push({ cat: 'fact', d, crit: false, t: `${nomEnt(f.entidad_id)} · ${$$(f.monto_pagado || f.monto_total)}`, m: `Factura por pedir · límite ${fmtD(limFps(f))}${d < 0 ? ' · VENCIDA' : ''}`, go: `verCuenta('${f.id}')` }); });
   // Inventario: caducados, acabados sin pedido, por acabarse sin pedido, pedidos pendientes
   [['far', 'Farmacia'], ['alm', 'Almacén de farmacia'], ['qui', 'Quirófano']].forEach(([a, nom]) => {
-    const D = datosInventario(a), go = `VIEW.invSec['${a}']='X';renderTab();setTimeout(()=>document.getElementById('inv-${a}')?.scrollIntoView({behavior:'smooth'}),60)`;
+    const D = datosInventario(a), go = `VIEW.bandC=Object.assign(VIEW.bandC||{},{inv:true});VIEW.invSec['${a}']='X';renderTab();setTimeout(()=>document.getElementById('inv-${a}')?.scrollIntoView({behavior:'smooth'}),60)`;
     D.caducado.forEach(x => I.push({ cat: 'cad', d: -1, crit: true, t: `${nom}: ${x.t}`, m: 'CADUCADO · ' + x.m + ' · retirar y reponer', go: go.replace('X', 'caducado') }));
     D.acabado.filter(x => !x.pedido).forEach(x => I.push({ cat: 'med', d: -1, crit: true, t: `${nom}: ${x.t}`, m: 'Acabado y sin pedido · hacer pedido', go: go.replace('X', 'acabado') }));
     D.porAcabarse.filter(x => !x.pedido).forEach(x => I.push({ cat: 'med', d: x.s === 'r' ? 0 : 3, crit: x.s === 'r', t: `${nom}: ${x.t}`, m: x.m.replace(/ · <b.*$/, '') + ' · pedir antes de que se acabe', go: go.replace('X', 'porAcabarse') }));
@@ -3910,14 +3910,16 @@ function segAbrir(x) { return x.tipo === 'pendiente' ? `verPendiente('${x.id}')`
 function cajaSeguimiento(paraDirector) {
   const L = (SEGP.items || []).slice().sort((a, b) => (b.critico - a.critico) || (b.dias - a.dias));
   const cnt = {}; L.forEach(x => cnt[x.tipo] = (cnt[x.tipo] || 0) + 1);
-  return caja(`${paraDirector ? 'Seguimiento perdido · Contadora' : 'Lo que se reporta al Director hoy'} (${L.length})`,
+  const C0 = paraDirector ? (USR || []).filter(u => u.rol === 'contadora' && u.activo).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[0] : null;
+  const pc = C0 ? (() => { try { return cumplimientoContadora(C0).pct; } catch { return null; } })() : null;
+  return caja(`${paraDirector ? `Avance de ${esc(String(C0?.nombre || 'la Contadora'))}${pc !== null ? ` · <span style="color:${colPct(pc)}">${pc}% cumplimiento</span>` : ''} · seguimiento perdido` : 'Lo que se reporta al Director hoy'} (${L.length})`,
     (L.length ? `<div class="mini" style="margin-bottom:8px">${Object.entries(cnt).map(([k, n]) => `${SEG_ICO[k] || '•'} ${n} ${{ pendiente: 'pendientes sin avance', factura: 'facturas no conseguidas', cierre: 'cierres no enviados', pedido: 'pedidos detenidos', pago: 'cuentas vencidas sin proponer' }[k] || k}`).join(' · ')}</div>` : '')
     + lista(L.slice(0, paraDirector ? 12 : 8), x => `<div class="aitem ${x.critico ? 'r' : 'a'}" onclick="${segAbrir(x)}"><div style="flex:1"><div class="at">${SEG_ICO[x.tipo] || '•'} ${esc(x.txt)}</div></div></div>`, 'Nada perdido: todo con seguimiento')
     + (L.length > (paraDirector ? 12 : 8) ? `<div class="mini" style="margin-top:6px">+ ${L.length - (paraDirector ? 12 : 8)} más · reporte completo en tus pendientes a las 19:45</div>` : ''));
 }
 // Pago registrado en las últimas 48 h que ya pide factura: va arriba con etiqueta NUEVA
 const fpsNueva = f => Date.now() - new Date(f.created_at || 0).getTime() < 48 * 3600e3;
-function dashContadora(sel) {
+function dashContadoraAnterior(sel) {
   const U = sujetoDash(), hoy = hoyISO(), finMes = finMesISO();
   const misT = TAR.filter(t => esDe(t, U)), misP = misT.filter(abiertaT).sort(ordenPend);
   const I = faltantesContadora(U);
@@ -3955,6 +3957,63 @@ function dashContadora(sel) {
     </div>
     <aside class="cdash-side">${cajaControlInv(true)}${ladoAlmacen()}${ladoMisTareas(misP)}</aside></div>
     <div class="mini" style="margin-top:16px">Propuesta de pagos y Por revisar están en sus pestañas del menú.</div></div>`;
+}
+// ── Mi día de la Contadora (v2): Ahora · Rutina · Semana · Bandejas · Cómo voy ──
+function bandeja(id, ico, titulo, n, html, rojo) {
+  VIEW.bandC = VIEW.bandC || {};
+  const ab = !!VIEW.bandC[id];
+  return `<details class="cfg-section band" ${ab ? 'open' : ''} ontoggle="VIEW.bandC=VIEW.bandC||{};VIEW.bandC['${id}']=this.open" style="margin-bottom:10px"><summary style="cursor:pointer;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;font-weight:700"><span>${ico} ${titulo}</span><span class="bdg ${n ? (rojo ? 'bdg-rch' : 'bdg-pnd') : 'bdg-apr'}" style="font-size:13px">${n || '✓'}</span></summary><div class="body">${html}</div></details>`;
+}
+function dashContadora(sel) {
+  const U = sujetoDash(), hoy = new Date(), finMes = finMesISO();
+  const misT = TAR.filter(t => esDe(t, U)), misP = misT.filter(abiertaT).sort(ordenPend);
+  const I = faltantesContadora(U), F = funcionesContadora(U), cu2 = cumplimientoContadora(U);
+  const fps = vivas().filter(porSolicitar);
+  const segIds = new Set((SEGP.items || []).map(x => x.id).filter(Boolean));
+  const enPreview = U.id !== cu.id ? `<span class="bdg bdg-pnd">Vista de ${esc(U.nombre)}</span>` : '';
+  const min = (18 * 60 + 30) - (hoy.getHours() * 60 + hoy.getMinutes()), cierreHoy = CJ.some(c => c.usuario_id === U.id && c.fecha === hoyISO());
+  const reloj = hoy.getDay() === 0 ? 'domingo' : cierreHoy ? '✓ cierre enviado' : min > 0 ? `cierre del día en ${Math.floor(min / 60)} h ${min % 60} min` : '<b style="color:var(--dg)">cierre del día atrasado</b>';
+  window._pp = new Set();
+  // 0. Arranque (primeras 2 semanas)
+  const ind = misT.filter(t => t.origen === 'induccion'), indAb = ind.filter(abiertaT);
+  const arranque = indAb.length ? caja(`🚀 Tu arranque (${ind.length - indAb.length}/${ind.length})`, lista(ind.sort((a, b) => String(a.fecha_limite).localeCompare(String(b.fecha_limite))), t => `<div class="aitem ${!abiertaT(t) ? '' : diasA(t.fecha_limite) < 0 ? 'r' : 'a'}" onclick="verPendiente('${t.id}')"><span style="width:16px;font-weight:800;color:${abiertaT(t) ? 'var(--wn)' : 'var(--sc)'}">${abiertaT(t) ? '○' : '✓'}</span><div style="flex:1"><div class="at">${esc(t.titulo)}</div><div class="am">${esc(t.descripcion || '')} · ${abiertaT(t) ? 'para el ' + fmtD(t.fecha_limite) : 'hecho'}</div></div>${abiertaT(t) ? `<button class="btn btn-p btn-sm" onclick="event.stopPropagation();cumplirTarea('${t.id}')">Hecho</button>` : ''}</div>`)) : '';
+  // 1. Ahora
+  const indIds = ind.map(t => t.id), urg = I.filter(x => (x.crit || x.d <= 0) && !indIds.some(id => String(x.go || '').includes(id))).sort((a, b) => (b.crit - a.crit) || (a.d - b.d));
+  const ahora = `<div class="cfg-section"><h3 style="display:flex;justify-content:space-between;align-items:center">⚡ Ahora <span class="mini">${urg.length ? urg.length + ' por atender' : ''}</span></h3><div class="body">${lista(urg.slice(0, 7), x => { const rep = [...segIds].some(id => String(x.go || '').includes(id));
+      return `<div class="aitem ${x.d < 0 || x.crit ? 'r' : 'a'}" onclick="${x.go}"><span style="width:16px;font-weight:800;color:${x.d < 0 ? 'var(--dg)' : 'var(--wn)'}">${x.d < 0 ? '✗' : '●'}</span><div style="flex:1"><div class="at">${esc(x.t)}${rep ? ' <span class="bdg bdg-rch">⚠ ya se reportó al Director</span>' : ''}</div><div class="am">${x.m}</div></div><button class="btn btn-p btn-sm" onclick="event.stopPropagation();${x.go}">Resolver</button></div>`; }, 'Nada urgente: revisa tu rutina y tus bandejas')}${urg.length > 7 ? `<div style="margin-top:8px"><button class="btn btn-s btn-sm" onclick="verFaltantes('venc')">Ver los ${urg.length - 7} restantes</button></div>` : ''}</div></div>`;
+  // 2. Rutina de hoy
+  const rut = F.filter(f => f.g === 'd' || (f.g !== 'm' && funTocaEl(f, hoy)));
+  const rutina = `<div class="cfg-section"><h3>🕘 Mi rutina de hoy</h3><div class="body" style="display:flex;flex-wrap:wrap;gap:8px">${rut.map(f => `<div class="tap" onclick="${f.go}" style="flex:1 1 220px;border:1px solid rgba(128,128,128,.28);border-left:4px solid ${FUN_S[f.e.s][1]};border-radius:8px;padding:8px 10px"><div style="font-weight:700;font-size:12.5px"><span style="color:${FUN_S[f.e.s][1]}">${FUN_S[f.e.s][0]}</span> ${esc(f.t)}</div><div class="mini">${esc(f.cuando)}${f.e.txt ? ' · ' + esc(f.e.txt) : ''}</div></div>`).join('')}</div></div>`;
+  // 3. Semana y mes
+  const lun = new Date(hoy); lun.setDate(hoy.getDate() - ((hoy.getDay() + 6) % 7));
+  const sem = Array.from({ length: 6 }, (_, i) => { const d = new Date(lun); d.setDate(lun.getDate() + i); return d; });
+  const mesL = F.filter(f => f.g === 'm').sort((a, b) => a.dia - b.dia);
+  const semana = `<div class="cfg-section"><h3 style="display:flex;justify-content:space-between;align-items:center">📅 Mi semana y mi mes <button class="btn btn-s btn-sm" onclick="imprimirManualPuesto()">🖨 Manual del puesto</button></h3><div class="body">
+    <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px">${sem.map(d => { const L = F.filter(f => f.g !== 'd' && funTocaEl(f, d)), esH = isoD(d) === isoD(hoy);
+      return `<div style="border:1px solid ${esH ? 'var(--or)' : 'rgba(128,128,128,.28)'};border-radius:8px;padding:6px;min-height:64px;font-size:11px"><b>${DSEM[d.getDay()]} ${d.getDate()}</b>${L.map(f => `<div style="margin-top:3px;color:${FUN_S[f.e.s][1]}">• ${esc(f.t.split(/[:(·]/)[0].slice(0, 40))}</div>`).join('') || '<div class="mini">solo diarias</div>'}</div>`; }).join('')}</div>
+    <div class="mini" style="margin:12px 0 4px"><b>Este mes</b></div><div style="display:flex;flex-wrap:wrap;gap:6px">${mesL.map(f => `<span class="tap" onclick="${f.go}" style="font-size:11px;border-radius:12px;padding:3px 9px;border:1px solid ${FUN_S[f.e.s][1]};color:${f.e.s === 'na' ? 'inherit' : FUN_S[f.e.s][1]}">${esc(f.cuando)} · ${esc(f.t.split(/[:(·]/)[0].slice(0, 34))}</span>`).join('')}</div></div></div>`;
+  // 4. Bandejas
+  const C = complementosPendientes(), cobV = abiertas('ingreso').filter(f => semaforo(f) === 'r');
+  const propN = abiertas('egreso').filter(f => f.fecha_vencimiento && !f.propuesta_pago && !f.recurrente_id && f.origen !== 'nomina' && diasA(f.fecha_vencimiento) <= 7);
+  const nomN = nomPendientes().length + hmGrupos().filter(g => !g.listo).length + (FM || []).filter(x => x.confirmado_at && !x.verif_at).length;
+  const inv = ['far', 'alm', 'qui'].map(datosInventario), invN = inv.reduce((s, D) => s + D.caducado.length + D.acabado.filter(x => !x.pedido).length + D.porAcabarse.filter(x => !x.pedido).length, 0), pedN = inv.reduce((s, D) => s + D.pedidos.length, 0);
+  const pendOtros = misP.filter(t => t.origen !== 'induccion');
+  const bandejas = `<h3 style="margin:22px 0 10px;font-size:15px">🗂 Mis bandejas</h3>
+    ${bandeja('fps', '🧾', 'Facturas por solicitar', fps.length, caja('', lista(fps.slice().sort((a, b) => (fpsNueva(b) - fpsNueva(a)) || limFps(a).localeCompare(limFps(b))).slice(0, 12), f => `<div class="aitem ${diasA(limFps(f)) < 0 ? 'r' : 'a'}" onclick="verCuenta('${f.id}')"><div style="flex:1"><div class="at">${fpsNueva(f) ? '<span class="bdg bdg-aut">NUEVA</span> ' : ''}${esc(nomEnt(f.entidad_id))} · ${$$(f.monto_pagado)}</div><div class="am">${esc(f.descripcion)} · pagado ${fmtD(f.fecha_pago)} · límite ${fmtD(limFps(f))}</div></div><div class="rowact" onclick="event.stopPropagation()"><button class="btn btn-s btn-sm" onclick="correoProveedor('${f.entidad_id}','${f.id}',null,'factura')">✉</button><button class="btn btn-p btn-sm" onclick="openUpload('${f.id}')">⬆ XML</button></div></div>`, 'Lista en cero'), `<button class="btn btn-s btn-sm" onclick="goTab('fps')">Ver todas</button>`), fps.some(f => diasA(limFps(f)) < 0))}
+    ${bandeja('nom', '👥', 'Nómina y honorarios', nomN, cajaNomDocs() + cajaHmVerif() + `<button class="btn btn-s btn-sm" onclick="goTab('fps')">Abrir tarjetas por persona</button>`, nomPendientes().some(f => diasA(f.fecha_pago) < -3))}
+    ${bandeja('comp', '📎', 'Complementos de pago', C.length, lista(C.slice(0, 10), x => `<div class="aitem ${x.d < 0 ? 'r' : 'a'}" onclick="verCuenta('${x.f.id}')"><div style="flex:1"><div class="at">${esc(nomEnt(x.f.entidad_id))} · faltan ${x.falta} de ${x.pg}</div><div class="am">límite ${fmtD(x.lim)}${x.d < 0 ? ' · <b>vencido</b>' : ''}</div></div><button class="btn btn-p btn-sm" onclick="event.stopPropagation();openUpload('${x.f.id}')">⬆ Complemento</button></div>`, 'Sin complementos pendientes'), C.some(x => x.d < 0))}
+    ${bandeja('prop', '💸', 'Pagos por proponer (jueves)', propN.length, lista(propN.slice(0, 10), f => `<div class="aitem ${diasA(f.fecha_vencimiento) < 0 ? 'r' : 'a'}" onclick="verCuenta('${f.id}')"><div><div class="at">${esc(nomEnt(f.entidad_id))} · ${$$(saldo(f))}</div><div class="am">vence ${fmtD(f.fecha_vencimiento)}</div></div></div>`, 'Nada por proponer') + `<button class="btn btn-p btn-sm" style="margin-top:8px" onclick="goTab('prop')">Ir a Propuesta de pagos</button>`, propN.some(f => diasA(f.fecha_vencimiento) < 0))}
+    ${bandeja('inv', '📦', 'Inventario, caducidades y pedidos', invN + pedN, `<div class="cfgg"><div id="inv-far">${cajaInventario('far')}</div><div id="inv-alm">${cajaInventario('alm')}</div><div id="inv-qui">${cajaInventario('qui')}</div></div>${cajaControlInv(true)}${ladoAlmacen()}<button class="btn btn-s btn-sm" onclick="goTab('ped')">Pedidos y órdenes</button>`, inv.some(D => D.caducado.length || D.acabado.some(x => !x.pedido)))}
+    ${bandeja('cob', '💰', 'Cobros vencidos', cobV.length, lista(cobV, f => `<div class="aitem r" onclick="verCuenta('${f.id}')"><div><div class="at">${esc(nomEnt(f.entidad_id))} · ${$$(saldo(f))}</div><div class="am">${esc(f.descripcion)} · venció ${fmtD(f.fecha_vencimiento)}</div></div></div>`, 'Sin cobros vencidos'), cobV.length)}
+    ${bandeja('pend', '📌', 'Todos mis pendientes', pendOtros.length, ladoMisTareas(pendOtros) + cajaSolicitudesBaja() + `<div style="margin-top:10px">${calSemaforo(misT)}</div>`, pendOtros.some(t => diasA(t.fecha_limite) < 0))}`;
+  // 5. Cómo voy
+  const comoVoy = `<h3 style="margin:22px 0 10px;font-size:15px">📈 Cómo voy</h3><div class="cfgg">
+    ${caja(`Mi cumplimiento del mes: <span style="color:${colPct(cu2.pct)}">${cu2.pct}%</span>`, cu2.C.map(([t, o, n, h]) => `<div class="kcr"><div><b>${t}</b><div class="mini">${h}</div></div><span style="color:${n ? colPct(Math.round(o / n * 100)) : 'var(--tm)'}">${o}/${n}</span></div>`).join(''))}
+    ${cajaSeguimiento(false)}</div>
+    <div class="mini" style="margin-top:10px">Escalamiento: el día que vence te llega a ti (app y WhatsApp 9:05) · con 2 días sin avance se reporta al Director (19:45) · con 7 días es crítico y cuenta en tu evaluación. Registrar un avance con motivo y nueva fecha lo detiene.</div>`;
+  return cabDash('Mi día · ' + esc(String(U.nombre || 'Contadora').split(' ')[0]), `${reloj} · faltan ${diasA(finMes)} días para fin de mes`,
+    sel + enPreview + botonCierre() + `<button class="btn btn-s btn-sm" onclick="generarInforme('semanal')">📊 Informe</button>` + (puede('cxp') ? `<button class="btn btn-p btn-sm" onclick="openUpload()">⬆ Subir factura</button>` : ''))
+    + `<div class="pad" style="max-width:1100px">${arranque}${ahora}${rutina}${semana}${bandejas}${comoVoy}</div>`;
 }
 // ── Pestañas separadas: Propuesta de pagos y Por revisar ──
 function rRevisar() {
