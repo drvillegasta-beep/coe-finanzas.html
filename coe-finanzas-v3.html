@@ -893,6 +893,7 @@ tr.fps-prov td{background:var(--sf2)}
 .pp-var{color:var(--wn);text-align:right;font-weight:600}
 
 .sb-none{background:var(--td)}
+.solo-lect .rowact button,.solo-lect .cfg-section h3 button.btn-p{pointer-events:none;opacity:.4}
 </style>
 </head>
 <body>
@@ -3958,6 +3959,38 @@ function dashContadoraAnterior(sel) {
     <aside class="cdash-side">${cajaControlInv(true)}${ladoAlmacen()}${ladoMisTareas(misP)}</aside></div>
     <div class="mini" style="margin-top:16px">Propuesta de pagos y Por revisar están en sus pestañas del menú.</div></div>`;
 }
+// Acción directa para cada renglón de «Ahora»
+function accionAhora(x) {
+  const g = String(x.go || ''), m = g.match(/verPendiente\('([^']+)'\)/), b = (lbl, fn, cls = 'btn-p') => `<button class="btn ${cls} btn-sm" onclick="event.stopPropagation();${fn}">${lbl}</button>`;
+  if (m) { const t = TAR.find(y => y.id === m[1]);
+    if (t && /^nomdoc:/.test(t.clave || '')) return b('⬆ Documentos', g) + b('Avance', `avancePendiente('${t.id}')`, 'btn-s');
+    return b(t?.plantilla ? 'Entregar' : '✓ Hecho', `cumplirTarea('${m[1]}')`) + b('Avance', `avancePendiente('${m[1]}')`, 'btn-s'); }
+  if (/pagarRecurrente/.test(g)) return b('💸 Registrar pago', g);
+  if (/openUpload/.test(g)) return b('⬆ Complemento', g);
+  const c = g.match(/verCuenta\('([^']+)'\)/);
+  if (c && x.cat === 'fact') { const f = FAC.find(y => y.id === c[1]); return (f ? b('✉', `correoProveedor('${f.entidad_id}','${f.id}',null,'factura')`, 'btn-s') : '') + b('⬆ XML', `openUpload('${c[1]}')`); }
+  if (c) return b('Proponer pago', `goTab('prop')`, 'btn-s') + b('Ver', g);
+  if (/almA|Inventario físico/.test(g + x.t)) return b('📋 Hacer conteo', g);
+  if (x.cat === 'med') return b('🛒 Hacer pedido', g);
+  return b('Resolver', g);
+}
+// Cumplimiento por día (últimos 14 días hábiles): pendientes que vencían ese día cumplidos a tiempo + cierre del día enviado
+function cumplDiario(U, dias = 14) {
+  const R = []; const d = hoyD();
+  for (let i = 0; R.length < dias && i < 30; i++) { const x = new Date(d.getTime() - i * 864e5); if (x.getDay() === 0) continue; const k = isoD(x);
+    const T = TAR.filter(t => esDe(t, U) && String(fOrig(t)).slice(0, 10) === k && t.estado !== 'cancelada');
+    const ok = T.filter(t => t.estado === 'cumplida' && String(t.cumplida_at || '').slice(0, 10) <= k).length;
+    const cie = i === 0 ? null : CJ.some(c => c.usuario_id === U.id && c.fecha === k);
+    const tot = T.length + (cie === null ? 0 : 1), hechos = ok + (cie ? 1 : 0);
+    R.unshift({ k, x, pct: tot ? Math.round(hechos / tot * 100) : null, tot, hechos }); }
+  return R;
+}
+function graficaCumpl(U) {
+  const R = cumplDiario(U), val = R.filter(r => r.pct !== null), prom = val.length ? Math.round(val.reduce((s, r) => s + r.pct, 0) / val.length) : null;
+  const rach = (() => { let n = 0; for (let i = R.length - 1; i >= 0; i--) { if (R[i].pct === null || R[i].pct === 100) { if (R[i].pct === 100) n++; } else break; } return n; })();
+  return caja(`Mi cumplimiento día por día${prom !== null ? ` · promedio <span style="color:${colPct(prom)}">${prom}%</span>` : ''}${rach >= 2 ? ` · 🔥 ${rach} días seguidos al 100%` : ''}`,
+    `<div style="display:flex;align-items:flex-end;gap:4px;height:120px;padding-top:6px">${R.map(r => `<div title="${fmtD(r.k)} · ${r.pct === null ? 'sin compromisos' : r.hechos + ' de ' + r.tot}" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><div class="mini" style="font-size:9px">${r.pct === null ? '' : r.pct}</div><div style="width:100%;border-radius:3px 3px 0 0;height:${r.pct === null ? 4 : Math.max(4, r.pct)}%;background:${r.pct === null ? 'rgba(128,128,128,.3)' : colPct(r.pct)}"></div><div class="mini" style="font-size:9px;margin-top:2px">${DSEM[r.x.getDay()].slice(0, 1)}${r.x.getDate()}</div></div>`).join('')}</div><div class="mini" style="margin-top:6px">Cada barra: pendientes que vencían ese día cumplidos a tiempo + cierre del día enviado. Gris = sin compromisos.</div>`);
+}
 // ── Mi día de la Contadora (v2): Ahora · Rutina · Semana · Bandejas · Cómo voy ──
 function bandeja(id, ico, titulo, n, html, rojo) {
   VIEW.bandC = VIEW.bandC || {};
@@ -3979,8 +4012,12 @@ function dashContadora(sel) {
   const arranque = indAb.length ? caja(`🚀 Tu arranque (${ind.length - indAb.length}/${ind.length})`, lista(ind.sort((a, b) => String(a.fecha_limite).localeCompare(String(b.fecha_limite))), t => `<div class="aitem ${!abiertaT(t) ? '' : diasA(t.fecha_limite) < 0 ? 'r' : 'a'}" onclick="verPendiente('${t.id}')"><span style="width:16px;font-weight:800;color:${abiertaT(t) ? 'var(--wn)' : 'var(--sc)'}">${abiertaT(t) ? '○' : '✓'}</span><div style="flex:1"><div class="at">${esc(t.titulo)}</div><div class="am">${esc(t.descripcion || '')} · ${abiertaT(t) ? 'para el ' + fmtD(t.fecha_limite) : 'hecho'}</div></div>${abiertaT(t) ? `<button class="btn btn-p btn-sm" onclick="event.stopPropagation();cumplirTarea('${t.id}')">Hecho</button>` : ''}</div>`)) : '';
   // 1. Ahora
   const indIds = ind.map(t => t.id), urg = I.filter(x => (x.crit || x.d <= 0) && !indIds.some(id => String(x.go || '').includes(id))).sort((a, b) => (b.crit - a.crit) || (a.d - b.d));
-  const ahora = `<div class="cfg-section"><h3 style="display:flex;justify-content:space-between;align-items:center">⚡ Ahora <span class="mini">${urg.length ? urg.length + ' por atender' : ''}</span></h3><div class="body">${lista(urg.slice(0, 7), x => { const rep = [...segIds].some(id => String(x.go || '').includes(id));
-      return `<div class="aitem ${x.d < 0 || x.crit ? 'r' : 'a'}" onclick="${x.go}"><span style="width:16px;font-weight:800;color:${x.d < 0 ? 'var(--dg)' : 'var(--wn)'}">${x.d < 0 ? '✗' : '●'}</span><div style="flex:1"><div class="at">${esc(x.t)}${rep ? ' <span class="bdg bdg-rch">⚠ ya se reportó al Director</span>' : ''}</div><div class="am">${x.m}</div></div><button class="btn btn-p btn-sm" onclick="event.stopPropagation();${x.go}">Resolver</button></div>`; }, 'Nada urgente: revisa tu rutina y tus bandejas')}${urg.length > 7 ? `<div style="margin-top:8px"><button class="btn btn-s btn-sm" onclick="verFaltantes('venc')">Ver los ${urg.length - 7} restantes</button></div>` : ''}</div></div>`;
+  const pri = urg[0], resto = urg.slice(1, 7);
+  const filaA = x => { const rep = [...segIds].some(id => String(x.go || '').includes(id));
+    return `<div class="aitem ${x.d < 0 || x.crit ? 'r' : 'a'}" onclick="${x.go}"><span style="width:16px;font-weight:800;color:${x.d < 0 ? 'var(--dg)' : 'var(--wn)'}">${x.d < 0 ? '✗' : '●'}</span><div style="flex:1"><div class="at">${esc(x.t)}${rep ? ' <span class="bdg bdg-rch">⚠ ya se reportó al Director</span>' : ''}</div><div class="am">${x.m}</div></div><div class="rowact">${accionAhora(x)}</div></div>`; };
+  const ahora = `<div class="cfg-section"><h3 style="display:flex;justify-content:space-between;align-items:center">⚡ Ahora <span class="mini">${urg.length ? urg.length + ' por atender' : ''}</span></h3><div class="body">
+    ${pri ? `<div style="border:2px solid var(--or);border-radius:10px;padding:12px 14px;margin-bottom:12px;background:rgba(255,140,0,.07)"><div class="mini" style="font-weight:800;letter-spacing:.5px;color:var(--or)">🎯 LO PRIMERO HOY</div><div style="font-size:15px;font-weight:700;margin:4px 0">${esc(pri.t)}${[...segIds].some(id => String(pri.go || '').includes(id)) ? ' <span class="bdg bdg-rch">⚠ ya se reportó al Director</span>' : ''}</div><div class="mini">${pri.m}</div><div class="rowact" style="margin-top:8px;justify-content:flex-start">${accionAhora(pri)}</div></div>` : ''}
+    ${lista(resto, filaA, pri ? 'Nada más urgente' : 'Nada urgente: revisa tu rutina y tus bandejas')}${urg.length > 7 ? `<div style="margin-top:8px"><button class="btn btn-s btn-sm" onclick="verFaltantes('venc')">Ver los ${urg.length - 7} restantes</button></div>` : ''}</div></div>`;
   // 2. Rutina de hoy
   const rut = F.filter(f => f.g === 'd' || (f.g !== 'm' && funTocaEl(f, hoy)));
   const rutina = `<div class="cfg-section"><h3>🕘 Mi rutina de hoy</h3><div class="body" style="display:flex;flex-wrap:wrap;gap:8px">${rut.map(f => `<div class="tap" onclick="${f.go}" style="flex:1 1 220px;border:1px solid rgba(128,128,128,.28);border-left:4px solid ${FUN_S[f.e.s][1]};border-radius:8px;padding:8px 10px"><div style="font-weight:700;font-size:12.5px"><span style="color:${FUN_S[f.e.s][1]}">${FUN_S[f.e.s][0]}</span> ${esc(f.t)}</div><div class="mini">${esc(f.cuando)}${f.e.txt ? ' · ' + esc(f.e.txt) : ''}</div></div>`).join('')}</div></div>`;
@@ -4009,11 +4046,11 @@ function dashContadora(sel) {
   // 5. Cómo voy
   const comoVoy = `<h3 style="margin:22px 0 10px;font-size:15px">📈 Cómo voy</h3><div class="cfgg">
     ${caja(`Mi cumplimiento del mes: <span style="color:${colPct(cu2.pct)}">${cu2.pct}%</span>`, cu2.C.map(([t, o, n, h]) => `<div class="kcr"><div><b>${t}</b><div class="mini">${h}</div></div><span style="color:${n ? colPct(Math.round(o / n * 100)) : 'var(--tm)'}">${o}/${n}</span></div>`).join(''))}
-    ${cajaSeguimiento(false)}</div>
+    ${cajaSeguimiento(false)}</div>${graficaCumpl(U)}
     <div class="mini" style="margin-top:10px">Escalamiento: el día que vence te llega a ti (app y WhatsApp 9:05) · con 2 días sin avance se reporta al Director (19:45) · con 7 días es crítico y cuenta en tu evaluación. Registrar un avance con motivo y nueva fecha lo detiene.</div>`;
   return cabDash('Mi día · ' + esc(String(U.nombre || 'Contadora').split(' ')[0]), `${reloj} · faltan ${diasA(finMes)} días para fin de mes`,
     sel + enPreview + botonCierre() + `<button class="btn btn-s btn-sm" onclick="generarInforme('semanal')">📊 Informe</button>` + (puede('cxp') ? `<button class="btn btn-p btn-sm" onclick="openUpload()">⬆ Subir factura</button>` : ''))
-    + `<div class="pad" style="max-width:1100px">${arranque}${ahora}${rutina}${semana}${bandejas}${comoVoy}</div>`;
+    + `<div class="pad ${U.id !== cu.id ? 'solo-lect' : ''}" style="max-width:1100px">${U.id !== cu.id ? `<div class="warnbox" style="margin-bottom:12px">👁 Estás viendo el tablero de <b>${esc(U.nombre)}</b> tal como lo ve ella · solo lectura: puedes abrir todo, pero los botones de acción están desactivados.</div>` : ''}${arranque}${ahora}${rutina}${window.innerWidth < 700 ? bandeja('semana', '📅', 'Mi semana y mi mes', 0, semana) : semana}${bandejas}${window.innerWidth < 700 ? bandeja('comovoy', '📈', 'Cómo voy · ' + cu2.pct + '%', 0, comoVoy) : comoVoy}</div>`;
 }
 // ── Pestañas separadas: Propuesta de pagos y Por revisar ──
 function rRevisar() {
