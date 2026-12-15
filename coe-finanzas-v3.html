@@ -1652,7 +1652,8 @@ function docsDe(f) {
   const sinFac = f.documento_tipo === 'sin_factura' && f.factura_pendiente;
   const nf = ent(f.entidad_id)?.no_factura || f.sin_factura_nota;
   const comps = DOCS.filter(x => x.tabla === 'fin_facturas' && x.registro_id === f.id && x.tipo === 'complemento').length;
-  const compTag = f.metodo_pago === 'PPD' && pagos.length ? `<span class="dtag ${comps >= pagos.length ? 'ok' : 'no'}" title="Complementos de pago recibidos / pagos">COMP ${comps}/${pagos.length}</span>` : '';
+  const compDoc = d.filter(x => x.tipo === 'complemento_pdf').pop() || d.filter(x => x.tipo === 'complemento').pop();
+  const compTag = f.metodo_pago === 'PPD' && pagos.length ? (compDoc ? `<a class="dtag ${comps >= pagos.length ? 'ok' : 'no'}" href="${esc(compDoc.url)}" target="_blank" onclick="event.stopPropagation()" title="Complementos de pago recibidos / pagos · abrir el último">COMP ${comps}/${pagos.length}</a>` : `<span class="dtag no" title="Complementos de pago recibidos / pagos">COMP 0/${pagos.length}</span>`) : '';
   const baja = SOLB.find(s => s.registro_id === f.id && s.estado === 'pendiente') ? '<span class="dtag no">BAJA SOLIC.</span>' : '';
   const notas = d.filter(x => x.tipo === 'recibo_provisional');
   const notaTag = notas.length ? notas.map((x, i) => `<a class="dtag ok" href="${esc(x.url)}" target="_blank" onclick="event.stopPropagation()" title="Foto del comprobante del proveedor">NOTA${notas.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('') : '';
@@ -5534,18 +5535,20 @@ async function upAplicar() {
   const cache = new Map();
   const subir = async (it, carpeta) => { if (!it) return null; if (!cache.has(it.id)) cache.set(it.id, await subirArchivo(it.file, carpeta)); return cache.get(it.id); };
   const R = (fn, a) => rpcConPin(fn, a, pin, ['fin_crear_cxp', 'fin_pagar'].includes(fn) ? pinDir : undefined);
-  const adj = async (fid, it, tipo) => { const u = await subir(it, 'facturas'); if (!u) return; const r = await R('fin_adjuntar', { p_tabla: 'fin_facturas', p_registro: fid, p_tipo: tipo, p_url: u.url, p_sha256: u.sha }); if (!r.ok) throw new Error(ERR[r.error] || r.error); };
+  const adj = async (fid, it, tipo) => { const u = await subir(it, 'facturas'); if (!u) return; const r = await R('fin_adjuntar', { p_tabla: 'fin_facturas', p_registro: fid, p_tipo: tipo, p_url: u.url, p_sha256: u.sha }); if (!r.ok) throw new Error(ERR[r.error] || r.error); return r; };
   const pagar = async (fid, it, monto, metodo, fecha, ref) => { const u = await subir(it, 'pagos'); const r = await R('fin_pagar', { p_factura: fid, p_monto: monto, p_fecha: fecha || null, p_metodo: metodo, p_referencia: ref || '', p_comprobante_url: u.url, p_sha256: u.sha }); if (!r.ok) throw new Error(ERR[r.error] || r.error); return r; };
   const ok = [], fallas = [], intentados = new Set(), fallaP = new Set();
   for (const P of UP.props) {
     intentados.add(P);
     try {
       if (P.multi) {
+        let dup = 0, pdfOk = 0;
         for (const o of P.opciones.filter(o => o.k === 'complemento')) {
-          await adj(o.f.id, P.x, 'complemento');
+          const rx = await adj(o.f.id, P.x, 'complemento'); if (rx?.duplicado) dup++;
+          if (P.pdf) { const rp = await adj(o.f.id, P.pdf, 'complemento_pdf'); if (!rp?.duplicado) pdfOk++; }
           if (P.pago && saldo(o.f) > 0.01) await pagar(o.f.id, P.pago, Math.min(o.d.pagado, saldo(o.f)), P.metodo || P.pago.pago.metodo || 'Transferencia', P.pago.pago.fecha || P.c.pagos[0]?.fecha, P.pago.pago.referencia);
         }
-        ok.push('Complemento adjuntado'); continue;
+        ok.push(dup && !pdfOk ? 'Este complemento ya estaba adjuntado: no se duplicó' : 'Complemento adjuntado' + (pdfOk ? ' (XML y PDF)' : dup ? '' : ' (solo XML)')); continue;
       }
       const o = P.opciones[P.sel]; if (!o || o.k === 'nada') continue;
       if (o.k === 'ya') { ok.push(`Ya estaba registrada (${P.ya.est}): ${P.otroNom} ${(P.c.serie || '') + (P.c.folio || '')} · ${$$(P.c.total)} — no se duplicó`); continue; }
