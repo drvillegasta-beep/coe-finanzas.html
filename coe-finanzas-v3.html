@@ -911,7 +911,7 @@ tr.fps-prov td{background:var(--sf2)}
     <img src="assets/coe-logo.png" class="lgn-logo" alt="Centro Ocular Especializado">
     <div class="ltit">Finanzas</div>
     <div class="lsub">Centro Ocular Especializado</div>
-    <div class="fld"><label>Usuario</label><input type="text" id="lgU" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+    <div class="fld"><label>Usuario</label><select id="lgSel" style="display:none" onchange="lgElegir(this.value)"></select><input type="text" id="lgU" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
     <div class="fld"><label>Contraseña</label><input type="password" id="lgP" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></div>
     <button class="btn btn-p" style="width:100%;justify-content:center;padding:12px" onclick="doLogin()">Entrar</button>
     <div class="mini" style="text-align:center;margin-top:12px">¿No tienes acceso u olvidaste tu contraseña? Pídelo a Dirección General.</div>
@@ -1198,6 +1198,25 @@ async function puenteSesion(u, p) {
     return j && (j.ok || j.error) ? j : null;
   } catch (e) { return null; }
 }
+// Lista fija de usuarios activos para elegir al entrar (recuerda el último en este equipo)
+async function lgLista() {
+  const sel = document.getElementById('lgSel'), inp = document.getElementById('lgU'); if (!sel || sel.dataset.ok) return;
+  try {
+    const { data } = await sb.rpc('fin_usuarios_login'); if (!data?.length) return;
+    let ult = ''; try { ult = localStorage.getItem('fin_ult_usr') || ''; } catch { }
+    const rol = { admin: 'Dirección', contadora: 'Contabilidad' };
+    sel.innerHTML = '<option value="">— Elige tu usuario —</option>' + data.map(u => `<option value="${esc(u.usuario)}" ${u.usuario === ult ? 'selected' : ''}>${esc(u.nombre)}${rol[u.rol] ? ' · ' + rol[u.rol] : ''}</option>`).join('') + '<option value="__otro">Otro usuario…</option>';
+    sel.style.display = ''; sel.style.width = '100%'; sel.dataset.ok = 1; inp.style.display = 'none';
+    lgElegir(sel.value);
+    if (sel.value) document.getElementById('lgP').focus();
+  } catch { }
+}
+function lgElegir(v) {
+  const inp = document.getElementById('lgU');
+  if (v === '__otro') { inp.style.display = ''; inp.value = ''; inp.focus(); return; }
+  inp.style.display = 'none'; inp.value = v || '';
+  if (v) document.getElementById('lgP').focus();
+}
 async function doLogin() {
   const u = document.getElementById('lgU').value.trim(), p = document.getElementById('lgP').value;
   const err = document.getElementById('lgErr');
@@ -1208,6 +1227,7 @@ async function doLogin() {
   if (error) { err.textContent = 'Sin conexión, intenta de nuevo'; return; }
   if (!data?.ok) { err.textContent = data?.error === 'bloqueado' ? 'Usuario bloqueado 5 minutos por intentos fallidos' : 'Usuario o contraseña incorrectos'; return; }
   err.textContent = '';
+  try { localStorage.setItem('fin_ult_usr', u); } catch { }
   if (data.debe_cambiar) return cambioObligatorio(u, p, data);
   iniciarSesion(data);
 }
@@ -1289,11 +1309,11 @@ async function boot() {
   try { s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch { }
   if (s && USR.find(u => u.id === s.id)) {
     const u = USR.find(x => x.id === s.id);
-    if (u.activo === false || u.debe_cambiar) { try { localStorage.removeItem(SESSION_KEY); } catch { } document.getElementById('loginScreen').style.display = 'flex'; return; }
+    if (u.activo === false || u.debe_cambiar) { try { localStorage.removeItem(SESSION_KEY); } catch { } document.getElementById('loginScreen').style.display = 'flex'; lgLista(); return; }
     cu = { ...s, rol: u.rol, sede: u.sede || null, nombre: u.nombre, permisos: u.permisos || {} };
     entrarApp();
   } else {
-    document.getElementById('loginScreen').style.display = 'flex';
+    document.getElementById('loginScreen').style.display = 'flex'; lgLista();
   }
 }
 async function entrarApp() {
