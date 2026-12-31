@@ -31,7 +31,7 @@ Globales de datos: `FAC` (fin_facturas), `ABO` (fin_abonos), `DOCS` (fin_documen
 Ayudas: `q(tabla, fn)`, `rpcFirmado(fn, args, {titulo, sub})` (pide PIN), `rpcConPin`, `modal`, `CM('mGen')`, `toast`, `cargarTodo`, `renderTab`, `goTab`, `caja`, `lista`, `bandeja`, `$$`, `fmtD`, `diasA`, `hoyISO`, `isoD`, `esc`, `num`, `saldo`, `nomEnt`, `ent`.
 
 ## Pendientes del Director (`pendientes.html`)
-Tablero aparte y ligero: 4 columnas (Morelia/Tacámbaro × Clínica/Administración), dictado (`entender`), anexos y lectura en voz alta. Usa la misma sesión segura (`coe-fin-auth`).
+Tablero aparte y ligero: 4 columnas (Morelia/Tacámbaro × Personal/Administración; solo asuntos del Director, no tareas de la clínica), dictado (`entender`), anexos y lectura en voz alta. Usa la misma sesión segura (`coe-fin-auth`).
 Tablas `dir_columnas`, `dir_pendientes`, `dir_anexos` con RLS por propietario y bucket privado `dir-anexos` (SQL en `sql/dir_pendientes.sql`). Máximo 10 urgentes abiertos por columna (trigger). Avisos con hora: cron `dir_avisar_5min`. Widget: `widget-coe.js` con Parámetro `pendientes` → RPC `dir_widget`.
 
 ## Cómo trabajar

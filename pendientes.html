@@ -159,9 +159,9 @@ function entender(txt, ahora = new Date()) {
   if (/\bmorelia\b/.test(t)) o.sede = 'Morelia'; if (/\btacambaro\b/.test(t)) o.sede = o.sede ? null : 'Tacámbaro';
   if (/\b(sin prisa|no urgente|no critico|cuando se pueda)\b/.test(t)) o.prioridad = 'no_critico';
   else if (/\b(urgente|urgentes|critico|critica|urge)\b/.test(t)) o.prioridad = 'critico'; else if (/\bmoderad[oa]\b/.test(t)) o.prioridad = 'moderado';
-  if (/\badministra(cion|tivo|tiva)\b/.test(t)) o.grupo = 'Administración'; else if (/\bclinic[ao]\b/.test(t)) o.grupo = 'Clínica';
+  if (/\badministra(cion|tivo|tiva)\b/.test(t)) o.grupo = 'Administración'; else if (/(?:^|,|\b(?:morelia|tacambaro|pendientes?|asuntos?)) ?personal(?:es)?\b/.test(t)) o.grupo = 'Personal';
   else if (/\b(pag(o|os|ar|a)|transfer\w*|factura\w*|obra|contrat\w*|renta|banco|sat|tramite\w*|proveedor\w*|ingeniero|poliza|deposit\w*|nomina|contador\w*|cobr\w*)\b/.test(t)) o.grupo = 'Administración';
-  else if (/\b(paciente\w*|cirugia\w*|lente\w*|estudio\w*|receta\w*|enfermer\w*|equipo\w*|quirofano|consulta\w*|medicament\w*)\b/.test(t)) o.grupo = 'Clínica';
+  else if (/\b(mi (?:hij[oa]|espos[oa]|mama|papa|casa|familia)|familia\w*|cumpleanos|vacaciones|viaje|vuelo|hotel|pediatra|terreno|departamento)\b/.test(t)) o.grupo = 'Personal';
   // hora
   let h = null, mi = 0;
   if (saca(/\b(al|a) medio ?dia\b/)) h = 12;
@@ -185,8 +185,8 @@ function entender(txt, ahora = new Date()) {
   if (h !== null && !d) { d = base(0); if (h * 60 + mi <= ahora.getHours() * 60 + ahora.getMinutes()) d = base(1); }
   if (d) o.fecha = iso(d); if (h !== null) o.hora = p2(h) + ':' + p2(mi);
   // quita al principio y al final las palabras que solo clasifican («…, Morelia, urgente»), sin romper «ir a Morelia»
-  const W = '(?:pendientes? (?:de |en )?)?(?:morelia|tacambaro|clinica|administracion|urgentes?|critic[oa]|moderad[oa]|sin prisa|no urgente|no critico|prioridad(?: alta)?)';
-  for (let k = 0; k < 8; k++) if (!saca(new RegExp('(?:^|[ ,;.:]+)(?<!\\b(?:a|al|la|hacia|desde|muy|es|con|del?) )(?:en |para |y |prioridad )?' + W + '[ .,;:]*$')) && !saca(new RegExp('^(?:en |para |de )?' + W + '\\s*[,;:.]+\\s*')) && !saca(/^(?:en )?(?:morelia|tacambaro) (?:clinica|administracion)?\s*(?=\S)/)) break;
+  const W = '(?:pendientes? (?:de |en )?)?(?:(?:morelia|tacambaro)(?: personal(?:es)?)?|administracion|urgentes?|critic[oa]|moderad[oa]|sin prisa|no urgente|no critico|prioridad(?: alta)?)';
+  for (let k = 0; k < 8; k++) if (!saca(new RegExp('(?:^|[ ,;.:]+)(?<!\\b(?:a|al|la|hacia|desde|muy|es|con|del?) )(?:en |para |y |prioridad )?' + W + '[ .,;:]*$')) && !saca(new RegExp('^(?:en |para |de )?' + W + '\\s*[,;:.]+\\s*')) && !saca(/^(?:en )?(?:morelia|tacambaro) (?:personal(?:es)?|administracion)?\s*(?=\S)/) && !saca(/,\s*personal(?:es)?[ .,;:]*$/)) break;
   s = s.replace(/\s+([,.;:])/g, '$1').replace(/([,;:.])(?:\s*[,;:.])+/g, '$1').replace(/^[\s,;:.]+|[\s,;:.]+$/g, '');
   o.titulo = s ? s[0].toUpperCase() + s.slice(1) : ''; return o;
 }

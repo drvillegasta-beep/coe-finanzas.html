@@ -134,5 +134,5 @@ select cron.schedule('dir_avisar_5min', '*/5 * * * *', 'select public.dir__avisa
 -- Las 4 columnas del Director
 insert into public.dir_columnas (propietario, sede, grupo, orden)
 select u.id, x.sede, x.grupo, x.orden from public.fin_usuarios u,
- (values ('Morelia','Clínica',1),('Morelia','Administración',2),('Tacámbaro','Clínica',3),('Tacámbaro','Administración',4)) x(sede, grupo, orden)
+ (values ('Morelia','Personal',1),('Morelia','Administración',2),('Tacámbaro','Personal',3),('Tacámbaro','Administración',4)) x(sede, grupo, orden)
 where u.usuario = 'antonio' and u.activo;
