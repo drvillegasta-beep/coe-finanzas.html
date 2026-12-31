@@ -14,6 +14,8 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || './coe-finanzas-v3.html#dash', self.location.href).href;
+  // Los recordatorios del Director abren su propio tablero
+  if (url.includes('/pendientes.html')) { e.waitUntil(self.clients.openWindow(url)); return; }
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
     for (const w of ws) if (w.url.includes('coe-finanzas-v3.html')) { w.focus(); w.postMessage({ tipo: 'abrir', url }); return; }
     return self.clients.openWindow(url);

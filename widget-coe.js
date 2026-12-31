@@ -17,6 +17,38 @@ const APPS = {
 };
 const NIV = { r: C.rojo, a: C.ambar, v: C.verde };
 
+// ── Pendientes del Director: en el widget, Parámetro = pendientes ──
+const PEND = BASE.replace(/[^/]*$/, "") + "pendientes.html";
+if (String(args.widgetParameter || "").trim().toLowerCase().startsWith("pend")) {
+  const f = config.widgetFamily || "large"; let p;
+  try { const r = new Request(API.replace(/fin_widget$/, "dir_widget")); r.method = "POST"; r.headers = { apikey: KEY, Authorization: "Bearer " + KEY, "Content-Type": "application/json" }; r.body = JSON.stringify({ p_token: TOKEN }); p = await r.loadJSON(); } catch (e) { p = { ok: false }; }
+  const w = new ListWidget(); w.backgroundColor = C.fondo; w.setPadding(12, 12, 10, 12); w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
+  w.url = PEND + (f === "small" ? "#voz" : "");
+  const tx = (s, t, tam, col, neg) => { const x = s.addText(t); x.font = neg ? Font.boldSystemFont(tam) : Font.systemFont(tam); x.textColor = col; x.lineLimit = 1; return x; };
+  const cab = w.addStack(); cab.centerAlignContent(); tx(cab, "Mis pendientes", 13, C.txt, true); cab.addSpacer();
+  const btn = s => { const b = s.addStack(); b.url = PEND + "#voz"; b.backgroundColor = C.verde; b.cornerRadius = 9; b.setPadding(6, 11, 6, 11); b.centerAlignContent(); const i = b.addImage(SFSymbol.named("mic.fill").image); i.imageSize = new Size(13, 13); i.tintColor = C.fondo; b.addSpacer(5); tx(b, "Dictar", 12, C.fondo, true); };
+  if (f !== "small") btn(cab);
+  w.addSpacer(8);
+  if (!p || !p.ok) { const e = w.addText(p && p.error === "enlace_invalido" ? "Widget desactivado. Genere otro en COE Finanzas." : "Sin conexión. Se actualiza solo."); e.font = Font.systemFont(12); e.textColor = C.txt; }
+  else if (f === "small") {
+    const n = p.cols.reduce((a, c) => a + c.n, 0), u = p.cols.reduce((a, c) => a + c.urg, 0);
+    tx(w, String(u), 38, u ? C.rojo : C.verde, true); tx(w, "urgentes de " + n, 12, C.gris); w.addSpacer(); btn(w);
+  } else {
+    const L = p.cols.slice(0, 4), caja = (s, c, alto, k) => {
+      const b = s.addStack(); b.layoutVertically(); b.backgroundColor = C.caja; b.cornerRadius = 10; b.setPadding(7, 9, 7, 9); b.size = new Size(0, alto); b.url = PEND + "#c:" + c.id;
+      const h1 = b.addStack(); const s1 = tx(h1, c.sede + " · " + c.grupo, 10, C.gris, true); s1.minimumScaleFactor = 0.7; h1.addSpacer();
+      b.addSpacer(2); const h2 = b.addStack(); h2.bottomAlignContent(); tx(h2, String(c.urg), 18, c.urg ? C.rojo : C.verde, true); h2.addSpacer(4); tx(h2, "urg. de " + c.n, 10, C.gris); h2.addSpacer();
+      for (const x of c.top.slice(0, k)) { b.addSpacer(5); const q = b.addStack(); q.url = PEND + "#p:" + x.id; const t = tx(q, x.t, 11, x.p === "critico" || x.d > 0 ? C.txt : C.gris); t.lineLimit = 2; q.addSpacer(); }
+      b.addSpacer();
+    };
+    const alto = f === "medium" ? 50 : 138, k = f === "medium" ? 0 : 3;
+    for (let i = 0; i < L.length; i += 2) { const r = w.addStack(); r.spacing = 6; caja(r, L[i], alto, k); if (L[i + 1]) caja(r, L[i + 1], alto, k); w.addSpacer(6); }
+  }
+  w.addSpacer();
+  if (config.runsInWidget) Script.setWidget(w); else await w.presentLarge();
+  Script.complete(); return;
+}
+
 async function datos() {
   const r = new Request(API);
   r.method = "POST";
@@ -47,6 +79,7 @@ try { const img = await new Request(LOGO).loadImage(); const i = h.addImage(img)
 const ht = h.addText("COE Finanzas"); ht.font = Font.boldSystemFont(11); ht.textColor = C.gris;
 h.addSpacer();
 const hu = h.addText(d && d.ok ? "act. " + d.actualizado : ""); hu.font = Font.systemFont(9); hu.textColor = C.gris;
+if (fam !== "small") { h.addSpacer(8); const m = h.addStack(); m.url = PEND + "#voz"; m.backgroundColor = C.caja; m.cornerRadius = 7; m.setPadding(3, 8, 3, 8); const mt = m.addText("+ Dictar pendiente"); mt.font = Font.semiboldSystemFont(10); mt.textColor = C.verde; }
 w.addSpacer(6);
 
 if (!d || !d.ok) {

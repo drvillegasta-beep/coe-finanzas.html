@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141517">
+<meta name="robots" content="noindex">
+<script>(function(){var t;try{t=localStorage.getItem('coe_tema')||localStorage.getItem('qx_tema')}catch(e){}document.documentElement.setAttribute('data-tema',/^(grafito|noche|pizarra|claro)$/.test(t||'')?t:'grafito')})()</script>
+<title>Mis pendientes · COE</title>
+<link rel="icon" href="assets/coe-logo.png">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="manifest" href="pendientes.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Pendientes">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<style>
+/* Mismos temas que COE Finanzas v3 */
+:root,[data-tema="grafito"]{--bg:#141517;--sf:#1B1D20;--sf2:#202327;--sf3:#272A2F;--br:#2F3338;--br2:#454A52;--tx:#E7E5E0;--tm:#A5A7AA;--pr:#8DB8A5;--pd:rgba(141,184,165,.13);--on-pr:#0F1A15;--dg:#F4756D;--dd:rgba(248,81,73,.15);--wn:#E3B341;--wd:rgba(227,179,65,.15);--sc:#4FC463;color-scheme:dark}
+[data-tema="noche"]{--bg:#0E1420;--sf:#141C2B;--sf2:#182234;--sf3:#1E2A3F;--br:#28354C;--br2:#3D4E6B;--tx:#DDE4EE;--tm:#8E9BB0;--pr:#86ABE0;--pd:rgba(134,171,224,.14);--on-pr:#0B1322}
+[data-tema="pizarra"]{--bg:#111214;--sf:#18191C;--sf2:#1D1F22;--sf3:#24262A;--br:#2D2F34;--br2:#43464C;--tx:#ECE8E1;--tm:#A09D95;--pr:#C9AE7C;--pd:rgba(201,174,124,.13);--on-pr:#1A140A}
+[data-tema="claro"]{--bg:#F3F1EC;--sf:#FFF;--sf2:#FBFAF7;--sf3:#EEEBE5;--br:#E3DFD7;--br2:#CBC5B9;--tx:#24272B;--tm:#62656A;--pr:#2F6F66;--pd:rgba(47,111,102,.10);--on-pr:#FFF;--dg:#B93A33;--dd:rgba(194,65,58,.10);--wn:#8A5E0A;--wd:rgba(168,115,15,.11);--sc:#2E7D46;color-scheme:light}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{font-family:Outfit,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--tx);min-height:100dvh;font-size:15px;line-height:1.35;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--pr);outline-offset:2px}
+header{display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 16px 10px;background:var(--sf);border-bottom:1px solid var(--br)}
+.logo{height:34px;width:auto;filter:invert(1) brightness(1.15)}
+[data-tema="claro"] .logo{filter:none}
+h1{font-size:19px;font-weight:700;line-height:1.15}
+.sub{color:var(--tm);font-size:13px}
+.sp{flex:1}
+.b{border:1px solid var(--br2);background:var(--sf2);border-radius:9px;padding:9px 14px;min-height:42px;font-weight:600;font-size:14px;text-decoration:none;color:var(--tx);display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.b.p{background:var(--pr);border-color:var(--pr);color:var(--on-pr)}
+.b.d{color:var(--dg)}
+.b.ic{padding:9px;min-width:42px}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* gráfica: una barra por columna */
+#graf{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:12px 16px 4px;max-width:1500px;margin:auto}
+.g{border:0;background:none;text-align:left;padding:4px 0;min-width:0}
+.g b{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.g span{display:block;font-size:12px;color:var(--tm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{display:flex;gap:2px;height:9px;margin:6px 0 4px;border-radius:5px;overflow:hidden;background:var(--sf3)}
+.bar i{display:block;min-width:3px}
+.ley{display:flex;flex-wrap:wrap;gap:4px 14px;padding:0 16px 10px;font-size:12px;color:var(--tm);max-width:1500px;margin:auto}
+.ley i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+#cols{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;padding:4px 16px 20px;max-width:1500px;margin:auto;align-items:start}
+.col{background:var(--sf);border:1px solid var(--br);border-radius:12px;min-width:0}
+.ch{display:flex;align-items:center;gap:8px;padding:12px 8px 10px 14px;border-bottom:1px solid var(--br)}
+.ch h2{font-size:16px;font-weight:700;line-height:1.2}
+.ch .sub b{color:var(--dg)}
+.it{display:flex;gap:4px;align-items:flex-start;border-bottom:1px solid var(--br);padding:4px 10px 4px 4px}
+.it:last-child{border-bottom:0}
+.ck{flex:none;width:44px;height:44px;border:0;background:none;display:grid;place-items:center}
+.ck i{width:22px;height:22px;border-radius:50%;border:2px solid var(--br2)}
+.it.critico .ck i{border-color:var(--dg);background:var(--dd)}
+.it.moderado .ck i{border-color:var(--wn)}
+.tx{flex:1;min-width:0;border:0;background:none;text-align:left;padding:9px 0;min-height:44px}
+.tx strong{font-weight:500;display:block;overflow-wrap:anywhere}
+.mt{font-size:12.5px;color:var(--tm);display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:2px}
+.mt .r{color:var(--dg);font-weight:600}.mt .a{color:var(--wn);font-weight:600}
+.vac{padding:22px 16px;color:var(--tm);font-size:14px}
+.mas{width:100%;border:0;border-top:1px solid var(--br);background:none;padding:12px;min-height:44px;color:var(--pr);font-weight:600;font-size:14px}
+/* botones fijos */
+#dock{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;background:var(--sf);border-top:1px solid var(--br);z-index:5;justify-content:center}
+#dock .b{min-height:56px;font-size:16px;border-radius:14px}
+#dock .p{flex:1;max-width:420px}
+/* hoja */
+#vel{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+#hoja{background:var(--sf);width:100%;max-width:560px;max-height:94dvh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+#hoja h2{font-size:18px;margin-bottom:12px}
+label.l,.l{display:block;font-size:13px;color:var(--tm);font-weight:600;margin:14px 0 6px}
+input[type=text],input[type=password],input[type=date],input[type=time],textarea,select{width:100%;background:var(--sf2);border:1px solid var(--br2);border-radius:9px;padding:11px 12px;min-height:46px;font-size:16px}
+textarea{resize:vertical;min-height:76px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dos>*{min-width:0}
+.ch2{display:flex;flex-wrap:wrap;gap:8px}
+.ch2 button{border:1px solid var(--br2);background:var(--sf2);border-radius:9px;padding:9px 13px;min-height:44px;font-size:14px;font-weight:600;flex:1 1 auto}
+.ch2 button[aria-pressed=true]{background:var(--pd);border-color:var(--pr);box-shadow:inset 0 0 0 1px var(--pr)}
+.ch2[data-g=columna_id]{display:grid;grid-template-columns:1fr 1fr}.ch2[data-g=columna_id] button{padding:9px 6px;font-size:13.5px}
+.mic{width:100%;min-height:92px;border-radius:14px;border:1px solid var(--pr);background:var(--pd);display:flex;align-items:center;justify-content:center;gap:12px;font-size:17px;font-weight:700}
+.mic svg{width:30px;height:30px}
+.mic.on{background:var(--dd);border-color:var(--dg)}
+.zona{border:1.5px dashed var(--br2);border-radius:11px;padding:12px}
+.zona.sobre{border-color:var(--pr);background:var(--pd)}
+.anx{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--br);font-size:14px}
+.anx a,.anx span.n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx)}
+.pie{display:flex;gap:10px;margin-top:18px}
+.pie .p{flex:1;min-height:50px}
+.av{color:var(--dg);font-size:14px;margin-top:10px}
+#tst{position:fixed;left:50%;transform:translateX(-50%);bottom:110px;background:var(--tx);color:var(--bg);padding:11px 16px;border-radius:10px;font-weight:600;font-size:14px;z-index:30;display:flex;gap:14px;align-items:center;max-width:92vw}
+#tst button{border:0;background:none;text-decoration:underline;font-weight:700;padding:4px}
+#login{max-width:360px;margin:9vh auto;padding:0 20px;text-align:center}
+#login .logo{height:84px;margin-bottom:16px}
+#login label{text-align:left}
+@media(max-width:900px){
+ #cols{grid-auto-columns:min(86vw,420px);overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 16px;padding-bottom:12px}
+ .col{scroll-snap-align:start}
+ #graf{gap:10px}.g span{font-size:11px;letter-spacing:-.01em}
+}
+@media(min-width:700px){#vel{align-items:center}#hoja{border-radius:18px}}
+@media(prefers-reduced-motion:no-preference){.mic.on svg{animation:lat 1s infinite alternate}@keyframes lat{to{transform:scale(1.18)}}}
+</style>
+</head>
+<body>
+<section id="login" hidden>
+  <img class="logo" src="assets/coe-logo.png" alt="Centro Ocular Especializado">
+  <h1>Mis pendientes</h1><p class="sub">Entre con su usuario de COE Finanzas</p>
+  <form id="fl"><label class="l" for="lu">Usuario</label><input type="text" id="lu" autocomplete="username" autocapitalize="none">
+  <label class="l" for="lp">Contraseña</label><input type="password" id="lp" autocomplete="current-password">
+  <p class="av" id="le" role="alert"></p><button class="b p" style="width:100%;margin-top:10px">Entrar</button></form>
+</section>
+<main id="app" hidden>
+  <header><img class="logo" src="assets/coe-logo.png" alt="Centro Ocular Especializado"><div><h1>Mis pendientes</h1><div class="sub" id="hoy"></div></div><div class="sp"></div>
+    <a class="b" href="coe-finanzas-v3.html#dash">Finanzas</a></header>
+  <div id="graf"></div>
+  <div class="ley"><span><i style="background:var(--dg)"></i>Vencidos</span><span><i style="background:var(--wn)"></i>Hoy</span><span><i style="background:var(--br2)"></i>Por venir o sin fecha</span><span><i style="background:var(--sc)"></i>Cumplidos en 7 días</span></div>
+  <div id="cols"></div>
+  <div style="padding:0 16px;text-align:center"><button class="b" id="bcol">Agregar columna</button></div>
+</main>
+<nav id="dock" hidden>
+  <button class="b p" id="bvoz"><svg class="i"><use href="#i-mic"/></svg>Dictar pendiente</button>
+  <button class="b ic" id="besc" aria-label="Escribir pendiente"><svg class="i"><use href="#i-mas"/></svg></button>
+  <button class="b ic" id="bleer" aria-label="Escuchar mis pendientes"><svg class="i"><use href="#i-boc"/></svg></button>
+</nav>
+<div id="vel" hidden><div id="hoja" role="dialog" aria-modal="true" aria-labelledby="ht"></div></div>
+<div id="tst" role="status" hidden></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+ <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></symbol>
+ <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+ <symbol id="i-boc" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 8.5a5 5 0 0 1 0 7M19.5 6a9 9 0 0 1 0 12"/></symbol>
+</defs></svg>
+<script>
+'use strict';
+const SB_URL = 'https://ckjkdenwqicdjvodflba.supabase.co', SB_KEY = 'sb_publishable_6kfSTYsmi2KxAeX0AMwymQ_dWPTAxYz', BKT = 'dir-anexos';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PRI = { critico: 'Urgente', moderado: 'Moderado', no_critico: 'Sin prisa' }, ORD = { critico: 0, moderado: 1, no_critico: 2 }, TIP = { whatsapp: 'Chat de WhatsApp', transferencia: 'Comprobante', otro: 'Archivo' };
+let sb, yo = null, COLS = [], PEN = [], ANX = [], ABRE = {}, F = null, rec = null;
+const p2 = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
+const hoy = () => iso(new Date());
+const mas = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
+const dias = f => Math.round((new Date(f + 'T12:00') - new Date(hoy() + 'T12:00')) / 864e5);
+const hora = t => { const d = new Date(t); return d.getHours() + ':' + p2(d.getMinutes()); };
+
+// ══ DICTADO: entiende sede, grupo, prioridad, día y hora ══
+const HN = { una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12 };
+const DS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+const MS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const plano = s => [...s].map(c => { const b = c.normalize('NFD')[0]; return b.toLowerCase().length === 1 ? b.toLowerCase() : c; }).join(''); // sin acentos y con el mismo largo
+function entender(txt, ahora = new Date()) {
+  let s = txt.normalize('NFC').replace(/\s+/g, ' ').trim(); const o = {};
+  // busca sobre el texto sin acentos y quita lo encontrado del original
+  const saca = re => { const m = re.exec(plano(s)); if (!m) return null; s = (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim(); return m; };
+  const t = plano(s); let m;
+  saca(/^(oye |por favor |claude,? )*(recuerdame|recordarme|anota|apunta|agrega|agregar|agregame|nuevo)( un| el)?( pendiente| recordatorio)?( urgente(?= de| para| que|:))?( que| de| para|:)? ?/);
+  if (/\bmorelia\b/.test(t)) o.sede = 'Morelia'; if (/\btacambaro\b/.test(t)) o.sede = o.sede ? null : 'Tacámbaro';
+  if (/\b(sin prisa|no urgente|no critico|cuando se pueda)\b/.test(t)) o.prioridad = 'no_critico';
+  else if (/\b(urgente|urgentes|critico|critica|urge)\b/.test(t)) o.prioridad = 'critico'; else if (/\bmoderad[oa]\b/.test(t)) o.prioridad = 'moderado';
+  if (/\badministra(cion|tivo|tiva)\b/.test(t)) o.grupo = 'Administración'; else if (/\bclinic[ao]\b/.test(t)) o.grupo = 'Clínica';
+  else if (/\b(pag(o|os|ar|a)|transfer\w*|factura\w*|obra|contrat\w*|renta|banco|sat|tramite\w*|proveedor\w*|ingeniero|poliza|deposit\w*|nomina|contador\w*|cobr\w*)\b/.test(t)) o.grupo = 'Administración';
+  else if (/\b(paciente\w*|cirugia\w*|lente\w*|estudio\w*|receta\w*|enfermer\w*|equipo\w*|quirofano|consulta\w*|medicament\w*)\b/.test(t)) o.grupo = 'Clínica';
+  // hora
+  let h = null, mi = 0;
+  if (saca(/\b(al|a) medio ?dia\b/)) h = 12;
+  else if (m = saca(/\ba las? (\d{1,2}|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce)\b(?:[:.](\d{2})| y (media|cuarto|\d{1,2})\b)?(?: ?(a\.? ?m\b\.?|p\.? ?m\b\.?|de la manana|de la tarde|de la noche|horas|hrs))?/)) {
+    h = HN[m[1]] || +m[1]; mi = m[2] ? +m[2] : m[3] === 'media' ? 30 : m[3] === 'cuarto' ? 15 : +(m[3] || 0);
+    const z = m[4] || '';
+    if (/^p|tarde|noche/.test(z)) { if (h < 12) h += 12; } else if (/^a|manana/.test(z)) { if (h === 12) h = 0; } else if (!/^h/.test(z) && h >= 1 && h <= 7) h += 12;
+    if (h > 23 || mi > 59) { h = null; mi = 0; }
+  }
+  // día
+  const base = n => { const d = new Date(ahora); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return d; };
+  let d = null;
+  if (saca(/\bpasado manana\b/)) d = base(2);
+  else if (m = saca(/\b(?:para )?(?:el )?(?:dia )?(\d{1,2}|primero) de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b(?: del? (\d{4}))?/)) {
+    const dd = m[1] === 'primero' ? 1 : +m[1], mm = MS.indexOf(m[2]); d = new Date(+(m[3] || ahora.getFullYear()), mm, dd, 12);
+    if (d.getMonth() !== mm) d = null; else if (!m[3] && iso(d) < iso(ahora)) d.setFullYear(d.getFullYear() + 1);
+  } else if (m = saca(/\b(?:para )?(?:el |este |proximo )+(domingo|lunes|martes|miercoles|jueves|viernes|sabado)\b/)) { d = base(((DS.indexOf(m[1]) - ahora.getDay() + 7) % 7) || 7); }
+  else if (saca(/(?<!\bla |\bcada |\bde )\b(para )?manana\b/)) d = base(1);
+  else if (saca(/\b(para )?hoy( mismo)?\b/)) d = base(0);
+  if (saca(/\b(por|en) la manana\b/)) { if (h === null) h = 9; } else if (saca(/\b(por|en) la tarde\b/)) { if (h === null) h = 16; else if (h < 12) h += 12; } else if (saca(/\b(por|en) la noche\b/)) { if (h === null) h = 20; else if (h < 12) h += 12; }
+  if (h !== null && !d) { d = base(0); if (h * 60 + mi <= ahora.getHours() * 60 + ahora.getMinutes()) d = base(1); }
+  if (d) o.fecha = iso(d); if (h !== null) o.hora = p2(h) + ':' + p2(mi);
+  // quita al principio y al final las palabras que solo clasifican («…, Morelia, urgente»), sin romper «ir a Morelia»
+  const W = '(?:pendientes? (?:de |en )?)?(?:morelia|tacambaro|clinica|administracion|urgentes?|critic[oa]|moderad[oa]|sin prisa|no urgente|no critico|prioridad(?: alta)?)';
+  for (let k = 0; k < 8; k++) if (!saca(new RegExp('(?:^|[ ,;.:]+)(?<!\\b(?:a|al|la|hacia|desde|muy|es|con|del?) )(?:en |para |y |prioridad )?' + W + '[ .,;:]*$')) && !saca(new RegExp('^(?:en |para |de )?' + W + '\\s*[,;:.]+\\s*')) && !saca(/^(?:en )?(?:morelia|tacambaro) (?:clinica|administracion)?\s*(?=\S)/)) break;
+  s = s.replace(/\s+([,.;:])/g, '$1').replace(/([,;:.])(?:\s*[,;:.])+/g, '$1').replace(/^[\s,;:.]+|[\s,;:.]+$/g, '');
+  o.titulo = s ? s[0].toUpperCase() + s.slice(1) : ''; return o;
+}
+
+// ══ ACCESO: misma sesión segura de COE Finanzas ══
+async function sesion() { const { data } = await sb.auth.getSession(); const a = data.session?.user?.app_metadata; return a && a.app === 'fin' && a.app_user_id ? a.app_user_id : null; }
+async function arrancar() {
+  if (!window.supabase) { document.body.insertAdjacentHTML('afterbegin', '<p class="vac">Sin conexión. Revise internet y vuelva a abrir.</p>'); return; }
+  sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { storageKey: 'coe-fin-auth' } });
+  yo = await sesion();
+  if (!yo) { $('login').hidden = false; try { $('lu').value = localStorage.getItem('fin_ult_usr') || ''; } catch { } return; }
+  entrar();
+}
+$('fl').onsubmit = async e => {
+  e.preventDefault(); const u = $('lu').value.trim(), p = $('lp').value; if (!u || !p) { $('le').textContent = 'Escriba usuario y contraseña'; return; }
+  $('le').textContent = 'Verificando…';
+  try {
+    const r = await fetch(SB_URL + '/functions/v1/coe-sesion', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY }, body: JSON.stringify({ app: 'fin', usuario: u, password: p }) });
+    const j = await r.json();
+    if (!j.ok) { $('le').textContent = j.error === 'bloqueado' ? 'Usuario bloqueado 5 minutos por intentos fallidos' : j.error === 'credenciales' ? 'Usuario o contraseña incorrectos' : 'No se pudo entrar. Intente de nuevo.'; return; }
+    if (j.debe_cambiar) { $('le').textContent = 'Primero cambie su acceso provisional en COE Finanzas.'; return; }
+    const { error } = await sb.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' }); if (error) throw error;
+    try { localStorage.setItem('fin_ult_usr', u); } catch { }
+    yo = await sesion(); $('lp').value = ''; $('le').textContent = ''; $('login').hidden = true; entrar();
+  } catch { $('le').textContent = 'Sin conexión, intente de nuevo'; }
+};
+async function entrar() { $('app').hidden = false; $('dock').hidden = false; if (await cargar()) destino(); }
+function destino() {
+  const h = location.hash.slice(1); if (!h) return; history.replaceState(null, '', location.pathname);
+  if (h === 'voz') abrir(null, true); else if (h.startsWith('p:')) { const p = PEN.find(x => x.id === h.slice(2)); if (p) abrir(p); } else if (h.startsWith('c:')) irCol(h.slice(2));
+}
+async function cargar() {
+  const d7 = new Date(Date.now() - 7 * 864e5).toISOString();
+  const [c, p, a] = await Promise.all([sb.from('dir_columnas').select('*').eq('activa', true).order('orden'),
+    sb.from('dir_pendientes').select('*').or('estado.eq.abierto,and(estado.eq.cumplido,cumplido_at.gte.' + d7 + ')').limit(1000), sb.from('dir_anexos').select('*').order('created_at').limit(1000)]);
+  const e = c.error || p.error || a.error;
+  if (e) { toast('No se pudieron cargar los pendientes. Revise internet.'); return false; }
+  COLS = c.data; PEN = p.data; ANX = a.data; pintar(); return true;
+}
+
+// ══ TABLERO ══
+const nomCol = c => c.sede + ' · ' + c.grupo;
+const orden = (a, b) => ORD[a.prioridad] - ORD[b.prioridad] || (a.fecha || '9').localeCompare(b.fecha || '9') || a.created_at.localeCompare(b.created_at);
+const deCol = id => PEN.filter(p => p.columna_id === id && p.estado === 'abierto').sort(orden);
+function cuando(p) {
+  if (!p.fecha) return ''; const n = dias(p.fecha), h = p.aviso_at ? ' ' + hora(p.aviso_at) : '';
+  if (n < 0) return `<span class="r">Vencido hace ${-n} día${n === -1 ? '' : 's'}</span>`; if (n === 0) return `<span class="a">Hoy${h}</span>`; if (n === 1) return `<span>Mañana${h}</span>`;
+  return `<span>${new Date(p.fecha + 'T12:00').toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}${h}</span>`;
+}
+function fila(p) {
+  const n = ANX.filter(a => a.pendiente_id === p.id).length;
+  return `<div class="it ${p.prioridad}"><button class="ck" data-ok="${p.id}" aria-label="Marcar cumplido: ${esc(p.titulo)}"><i></i></button><button class="tx" data-ed="${p.id}"><strong>${esc(p.titulo)}</strong><span class="mt">${p.prioridad === 'critico' ? '<span class="r">Urgente</span>' : p.prioridad === 'moderado' ? '<span class="a">Moderado</span>' : '<span>Sin prisa</span>'}${cuando(p)}${p.responsable ? `<span>Delegado a ${esc(p.responsable)}</span>` : ''}${n ? `<span>${n} anexo${n > 1 ? 's' : ''}</span>` : ''}</span></button></div>`;
+}
+function pintar() {
+  $('hoy').textContent = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (!COLS.length) { $('graf').innerHTML = ''; $('cols').innerHTML = '<div class="col"><p class="vac">Este usuario aún no tiene tablero. Agregue su primera columna.</p></div>'; return; }
+  const D = COLS.map(c => { const L = deCol(c.id); return { c, L, v: L.filter(p => p.fecha && dias(p.fecha) < 0).length, h: L.filter(p => p.fecha === hoy()).length, k: PEN.filter(p => p.columna_id === c.id && p.estado === 'cumplido').length, u: L.filter(p => p.prioridad === 'critico').length }; });
+  const max = Math.max(1, ...D.map(d => d.L.length + d.k));
+  $('graf').style.gridTemplateColumns = `repeat(${Math.min(4, COLS.length)},1fr)`;
+  $('graf').innerHTML = D.map(d => { const s = (n, k) => n ? `<i style="width:${n / max * 100}%;background:var(--${k})"></i>` : ''; return `<button class="g" data-ir="${d.c.id}" aria-label="${esc(nomCol(d.c))}: ${d.L.length} abiertos, ${d.v} vencidos, ${d.h} para hoy, ${d.k} cumplidos en 7 días"><b>${d.L.length}</b><div class="bar">${s(d.v, 'dg')}${s(d.h, 'wn')}${s(d.L.length - d.v - d.h, 'br2')}${s(d.k, 'sc')}</div><span>${esc(d.c.sede)}</span><span>${esc(d.c.grupo)}</span></button>`; }).join('');
+  const sx = $('cols').scrollLeft;
+  $('cols').innerHTML = D.map(({ c, L, u }) => `<section class="col" id="c-${c.id}"><div class="ch"><div><h2>${esc(nomCol(c))}</h2><div class="sub">${u ? `<b>${u} de 10 urgentes</b>` : 'Sin urgentes'} · ${L.length} abierto${L.length === 1 ? '' : 's'}</div></div><div class="sp"></div><button class="b ic" data-nv="${c.id}" aria-label="Agregar en ${esc(nomCol(c))}"><svg class="i"><use href="#i-mas"/></svg></button></div>
+    ${L.length ? (ABRE[c.id] ? L : L.slice(0, 10)).map(fila).join('') : '<p class="vac">Nada pendiente aquí.</p>'}${L.length > 10 ? `<button class="mas" data-mas="${c.id}">${ABRE[c.id] ? 'Ver solo 10' : `Ver ${L.length - 10} más`}</button>` : ''}</section>`).join('');
+  $('cols').scrollLeft = sx;
+}
+function irCol(id) { $('c-' + id)?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' }); }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.ir) irCol(d.ir); else if (d.mas) { ABRE[d.mas] = !ABRE[d.mas]; pintar(); } else if (d.nv) abrir({ columna_id: d.nv, nuevo: 1 }); else if (d.ed) abrir(PEN.find(p => p.id === d.ed));
+  else if (d.ok) { const p = PEN.find(x => x.id === d.ok); b.disabled = true; if (await cambia(p.id, { estado: 'cumplido' })) { pintar(); toast('Cumplido', 'Deshacer', async () => { if (await cambia(p.id, { estado: 'abierto' })) pintar(); }); } else b.disabled = false; }
+});
+async function cambia(id, x) {
+  const { data, error } = await sb.from('dir_pendientes').update(x).eq('id', id).select().maybeSingle();
+  if (error || !data) { toast(falla(error)); return null; } PEN = PEN.map(p => p.id === id ? data : p); return data;
+}
+const falla = e => /limite_10/.test(e?.message || '') ? 'Esa columna ya tiene 10 urgentes. Cumpla uno o baje la prioridad.' : 'No se guardó. Revise internet e intente de nuevo.';
+
+// ══ HOJA: alta, edición, dictado y anexos ══
+function abrir(p, voz) {
+  F = p && !p.nuevo ? { ...p, hora: p.aviso_at ? hora(p.aviso_at).padStart(5, '0') : '' } : { columna_id: p?.columna_id || COLS[0]?.id, titulo: '', detalle: '', prioridad: 'moderado', fecha: '', hora: '', responsable: '', origen: 'texto' };
+  if (!COLS.length) return toast('Primero agregue una columna.');
+  F.arch = []; const ed = !!F.id, chips = (k, L) => `<div class="ch2" data-g="${k}">${L.map(([v, t]) => `<button type="button" data-v="${v}">${esc(t)}</button>`).join('')}</div>`;
+  $('hoja').innerHTML = `<h2 id="ht">${ed ? 'Editar pendiente' : 'Nuevo pendiente'}</h2>
+   ${ed ? '' : `<button type="button" class="mic" id="mic"><svg class="i"><use href="#i-mic"/></svg><span id="mict">Tocar y hablar</span></button><p class="sub" style="margin-top:8px">Ejemplo: «Llamar a Elena mañana a las 10, Morelia, urgente»</p>`}
+   <label class="l" for="ft">Pendiente</label><textarea id="ft" maxlength="300">${esc(F.titulo)}</textarea>
+   <div class="l">Columna</div>${chips('columna_id', COLS.map(c => [c.id, nomCol(c)]))}
+   <div class="l">Prioridad</div>${chips('prioridad', Object.entries(PRI))}
+   <div class="dos"><div><label class="l" for="ff">Fecha</label><input type="date" id="ff"></div><div><label class="l" for="fh">Avisarme a las</label><input type="time" id="fh"></div></div>
+   <label class="l" for="fr">Delegado a (opcional)</label><input type="text" id="fr" maxlength="80" value="${esc(F.responsable)}">
+   <label class="l" for="fd">Notas</label><textarea id="fd" maxlength="4000">${esc(F.detalle)}</textarea>
+   <div class="l">Anexos</div><div class="zona" id="zona"><div id="la"></div><div class="ch2" style="margin-top:4px"><button type="button" data-an="whatsapp">Chat de WhatsApp</button><button type="button" data-an="transferencia">Comprobante</button><button type="button" data-an="otro">Otro</button></div><p class="sub" style="margin-top:8px">Chat completo: en WhatsApp abra el chat, toque el nombre, Exportar chat, Guardar en Archivos. También sirve una captura.</p></div><input type="file" id="fa" multiple hidden>
+   <p class="av" id="fe" role="alert"></p>
+   <div class="pie">${ed ? '<button type="button" class="b d" id="fq">Quitar</button>' : ''}<button type="button" class="b" id="fx">Cerrar</button><button type="button" class="b p" id="fg">Guardar</button></div>`;
+  $('vel').hidden = false; document.body.style.overflow = 'hidden'; $('ff').value = F.fecha || ''; $('fh').value = F.hora || ''; marca(); anexos();
+  $('hoja').querySelectorAll('[data-g] button').forEach(b => b.onclick = () => { F[b.parentNode.dataset.g] = b.dataset.v; marca(); });
+  $('fx').onclick = cerrar; $('fg').onclick = guardar; if ($('mic')) $('mic').onclick = dictar;
+  if ($('fq')) $('fq').onclick = async () => { if (!confirm('¿Quitar este pendiente? Queda registrado como cancelado.')) return; if (await cambia(F.id, { estado: 'cancelado' })) { cerrar(); pintar(); toast('Pendiente quitado'); } };
+  let tipo = 'otro'; $('hoja').querySelectorAll('[data-an]').forEach(b => b.onclick = () => { tipo = b.dataset.an; $('fa').click(); });
+  $('fa').onchange = e => { mete([...e.target.files], tipo); e.target.value = ''; };
+  const z = $('zona'); z.ondragover = e => { e.preventDefault(); z.classList.add('sobre'); }; z.ondragleave = () => z.classList.remove('sobre');
+  z.ondrop = e => { e.preventDefault(); z.classList.remove('sobre'); const L = [...e.dataTransfer.files]; mete(L.filter(f => /whatsapp|chat/i.test(f.name)), 'whatsapp'); mete(L.filter(f => !/whatsapp|chat/i.test(f.name)), 'transferencia'); };
+  if (voz) $('mic').focus(); $('hoja').scrollTop = 0;
+}
+function marca() { $('hoja').querySelectorAll('[data-g] button').forEach(b => b.setAttribute('aria-pressed', F[b.parentNode.dataset.g] === b.dataset.v)); }
+function cerrar() { if (rec) { const r = rec; rec = null; r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch { } } $('vel').hidden = true; document.body.style.overflow = ''; F = null; }
+$('vel').onclick = e => { if (e.target === $('vel') && !$('ft').value.trim()) cerrar(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && F) cerrar(); });
+function dictar() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const teclado = () => { $('mict').textContent = 'Use el micrófono del teclado'; $('ft').focus(); $('ft').onblur = () => { if (F && !F.id && $('ft').value.trim()) aplica($('ft').value); }; };
+  if (rec) { rec.stop(); return; } if (!SR) return teclado();
+  let fin = ''; rec = new SR(); rec.lang = 'es-MX'; rec.interimResults = true; rec.continuous = false;
+  rec.onresult = e => { let t = ''; for (const r of e.results) t += r[0].transcript + ' '; fin = t; $('ft').value = t.trim(); };
+  rec.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') { rec = null; $('mic').classList.remove('on'); teclado(); } };
+  rec.onend = () => { rec = null; if (!$('mic')) return; $('mic').classList.remove('on'); if (fin.trim()) { $('mict').textContent = 'Revise y guarde, o toque para repetir'; aplica(fin); } else if ($('mict').textContent === 'Escuchando…') $('mict').textContent = 'No escuché nada. Tocar y hablar'; };
+  try { rec.start(); $('mic').classList.add('on'); $('mict').textContent = 'Escuchando…'; } catch { rec = null; teclado(); }
+}
+function aplica(t) {
+  const o = entender(t); $('ft').value = o.titulo || t.trim(); F.origen = 'voz'; if (o.prioridad) F.prioridad = o.prioridad;
+  const act = COLS.find(c => c.id === F.columna_id), S = o.sede || act.sede, c = COLS.find(c => c.sede === S && c.grupo === (o.grupo || act.grupo)) || COLS.find(c => c.sede === S); if (c) F.columna_id = c.id;
+  if (o.fecha) $('ff').value = o.fecha; if (o.hora) $('fh').value = o.hora; marca();
+}
+function mete(L, tipo) { for (const f of L) { if (f.size > 26214400) { $('fe').textContent = f.name + ' pasa de 25 MB. Exporte el chat sin archivos multimedia.'; continue; } F.arch.push({ f, tipo }); } anexos(); }
+function anexos() {
+  const Y = F.id ? ANX.filter(a => a.pendiente_id === F.id) : [];
+  $('la').innerHTML = Y.map(a => `<div class="anx"><a href="#" data-ver="${a.id}">${esc(TIP[a.tipo])}: ${esc(a.nombre)}</a></div>`).join('') + F.arch.map((x, i) => `<div class="anx"><span class="n">${esc(TIP[x.tipo])}: ${esc(x.f.name)} (por guardar)</span><button type="button" class="b" data-qa="${i}">Quitar</button></div>`).join('');
+  $('la').querySelectorAll('[data-ver]').forEach(b => b.onclick = async e => { e.preventDefault(); const w = window.open('', '_blank'), a = ANX.find(x => x.id === b.dataset.ver), { data, error } = await sb.storage.from(BKT).createSignedUrl(a.ruta, 300, /\.(pdf|png|jpe?g|webp|heic|txt)$/i.test(a.nombre) ? {} : { download: a.nombre }); if (error) { w?.close(); return toast('No se pudo abrir el archivo.'); } if (w) w.location = data.signedUrl; else location.href = data.signedUrl; });
+  $('la').querySelectorAll('[data-qa]').forEach(b => b.onclick = () => { F.arch.splice(+b.dataset.qa, 1); anexos(); });
+}
+async function guardar() {
+  const t = $('ft').value.trim(), h = $('fh').value; let f = $('ff').value; if (!t) { $('fe').textContent = 'Falta escribir o dictar el pendiente.'; $('ft').focus(); return; }
+  if (h && !f) f = hoy(); const av = h ? new Date(f + 'T' + h) : null;
+  const x = { titulo: t, detalle: $('fd').value.trim() || null, responsable: $('fr').value.trim() || null, columna_id: F.columna_id, prioridad: F.prioridad, fecha: f || null };
+  if (av) { const mismo = F.aviso_at && new Date(F.aviso_at).setSeconds(0, 0) === av.getTime(); if (!mismo) { if (av <= new Date()) { $('fe').textContent = 'Esa hora ya pasó. Cambie la fecha o la hora del aviso.'; return; } x.aviso_at = av.toISOString(); } } else x.aviso_at = null;
+  $('fg').disabled = true; $('fg').textContent = 'Guardando…'; const listo = () => { if ($('fg')) { $('fg').disabled = false; $('fg').textContent = 'Guardar'; } };
+  if (F.id) { if (!await cambia(F.id, x)) { listo(); return; } }
+  else { const { data, error } = await sb.from('dir_pendientes').insert({ ...x, propietario: yo, origen: F.origen }).select().single(); if (error) { $('fe').textContent = falla(error); listo(); return; } PEN.push(data); F.id = data.id; F.aviso_at = data.aviso_at; }
+  const mal = [];
+  for (const a of F.arch) {
+    const ext = (a.f.name.match(/\.[a-z0-9]{1,8}$/i) || [''])[0].toLowerCase(), ruta = `${yo}/${F.id}/${crypto.randomUUID()}${ext}`;
+    const s = await sb.storage.from(BKT).upload(ruta, a.f, { contentType: a.f.type || undefined }); if (s.error) { mal.push(a); continue; }
+    const r = await sb.from('dir_anexos').insert({ propietario: yo, pendiente_id: F.id, tipo: a.tipo, nombre: a.f.name.slice(0, 200), ruta, bytes: a.f.size }).select().single();
+    if (r.error) { mal.push(a); sb.storage.from(BKT).remove([ruta]); } else ANX.push(r.data);
+  }
+  pintar(); if (mal.length) { F.arch = mal; anexos(); $('fe').textContent = 'El pendiente se guardó, pero faltó subir ' + mal.length + ' archivo(s). Toque Guardar para reintentar.'; listo(); return; }
+  const c = COLS.find(c => c.id === x.columna_id); cerrar(); toast('Guardado en ' + nomCol(c)); irCol(c.id);
+}
+// Columna nueva: solo con motivo
+$('bcol').onclick = async () => {
+  const sede = (prompt('¿Qué sede o rubro? (ejemplo: Morelia)') || '').trim(); if (!sede) return; const grupo = (prompt('¿Qué grupo dentro de ' + sede + '?') || '').trim(); if (!grupo) return;
+  const motivo = (prompt('¿Por qué no cabe en las columnas actuales?') || '').trim(); if (!motivo) return toast('Sin motivo no se crea la columna.');
+  const { data, error } = await sb.from('dir_columnas').insert({ propietario: yo, sede: sede.slice(0, 40), grupo: grupo.slice(0, 40), motivo, orden: Math.max(0, ...COLS.map(c => c.orden)) + 1 }).select().single();
+  if (error) return toast(/duplicate/.test(error.message) ? 'Esa columna ya existe.' : 'No se pudo crear la columna.'); COLS.push(data); pintar(); irCol(data.id);
+};
+// ══ RECORDATORIO HABLADO ══
+$('bleer').onclick = () => {
+  const S = window.speechSynthesis; if (!S) return toast('Este equipo no puede leer en voz alta.'); if (S.speaking) { S.cancel(); return; }
+  const T = COLS.map(c => { const L = deCol(c.id), U = L.filter(p => p.prioridad === 'critico' || (p.fecha && dias(p.fecha) <= 0)); return U.length ? `${c.sede}, ${c.grupo}. ` + U.slice(0, 10).map((p, i) => `${i + 1}: ${p.titulo}${p.fecha && dias(p.fecha) < 0 ? ', vencido' : p.aviso_at && p.fecha === hoy() ? ', a las ' + hora(p.aviso_at) : ''}.`).join(' ') : ''; }).filter(Boolean);
+  const voz = S.getVoices().find(v => v.lang === 'es-MX') || S.getVoices().find(v => v.lang.startsWith('es'));
+  (T.length ? T : ['No tiene pendientes urgentes ni para hoy.']).forEach(t => { const u = new SpeechSynthesisUtterance(t); u.lang = 'es-MX'; if (voz) u.voice = voz; S.speak(u); });
+  toast('Leyendo lo urgente y lo de hoy', 'Detener', () => S.cancel());
+};
+$('bvoz').onclick = () => { abrir(null, true); if (F) dictar(); };
+$('besc').onclick = () => { abrir(null); if (F) $('ft').focus(); };
+let tt; function toast(t, b, fn) { clearTimeout(tt); const e = $('tst'); e.textContent = t; if (b) { const x = document.createElement('button'); x.textContent = b; x.onclick = () => { e.hidden = true; fn(); }; e.append(x); } e.hidden = false; tt = setTimeout(() => e.hidden = true, b ? 7000 : 4000); }
+let ult = Date.now(); document.addEventListener('visibilitychange', () => { if (!document.hidden && yo && !F && Date.now() - ult > 20000) { ult = Date.now(); cargar(); } });
+addEventListener('hashchange', () => { if (yo) destino(); });
+arrancar();
+</script>
+</body>
+</html>

@@ -958,6 +958,7 @@ tr.fps-prov td{background:var(--sf2)}
     <div class="ni" id="n-prop" onclick="goTab('prop')">✎ Propuesta de pagos</div>
     <div class="ni" id="n-rev" onclick="goTab('rev')">☑ Por revisar<span class="nbdg" id="nb-rev" style="display:none"></span></div>
     <div class="ni" id="n-tar" onclick="goTab('tar')">✓ Pendientes<span class="nbdg" id="nb-tar" style="display:none"></span></div>
+    <div class="ni" id="n-dirp" style="display:none" onclick="location.href='pendientes.html'">★ Mis pendientes (Director)</div>
     <div class="ni" id="n-rec" onclick="goTab('rec')">↻ Recurrentes<span class="nbdg" id="nb-rec" style="display:none"></span></div>
     <div class="ni" id="n-rep" onclick="goTab('rep')">▥ Desempeño</div>
     <div class="ni" id="n-aud" onclick="goTab('aud')">⌕ Auditoría</div>
@@ -3529,6 +3530,7 @@ const TAB_MOD = { alm: 'pedidos', dash: 'tablero', alr: 'tablero', cxp: 'cxp', c
 function aplicarPermisosMenu() {
   { const el = document.getElementById('n-prvc'); if (el) el.style.display = niv('pedidos') >= 1 || niv('proveedores') >= 1 ? '' : 'none'; }
   Object.entries(TAB_MOD).forEach(([t, m]) => { const el = document.getElementById('n-' + t); if (el) el.style.display = niv(m) >= 1 || t === 'dash' || t === 'alr' ? '' : 'none'; });
+  { const el = document.getElementById('n-dirp'); if (el) el.style.display = cu.rol === 'admin' ? '' : 'none'; }
   document.querySelectorAll('.ns').forEach(ns => {
     let n = ns.nextElementSibling, vis = false;
     while (n && !n.classList.contains('ns')) { if (n.style.display !== 'none') vis = true; n = n.nextElementSibling; }
