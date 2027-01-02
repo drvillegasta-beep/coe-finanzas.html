@@ -33,6 +33,7 @@ Ayudas: `q(tabla, fn)`, `rpcFirmado(fn, args, {titulo, sub})` (pide PIN), `rpcCo
 ## Pendientes del Director (`pendientes.html`)
 Tablero aparte y ligero: 4 columnas (Morelia/Tacámbaro × Personal/Administración; solo asuntos del Director, no tareas de la clínica), dictado (`entender`), anexos y lectura en voz alta. Usa la misma sesión segura (`coe-fin-auth`).
 Tablas `dir_columnas`, `dir_pendientes`, `dir_anexos` con RLS por propietario y bucket privado `dir-anexos` (SQL en `sql/dir_pendientes.sql`). Máximo 10 urgentes abiertos por columna (trigger). Avisos con hora: cron `dir_avisar_5min`. Widget: `widget-coe.js` con Parámetro `pendientes` → RPC `dir_widget`.
+Voz (Atajo de Siri): edge function `dir-voz` con clave personal (`dir_voz_tokens`, RPC `dir_voz_clave`); su función `entender` es copia de la de `pendientes.html`: cambiar ambas. Notas Director ↔ Claude: `dir_notas`. Resúmenes push: cron `dir_resumen_manana_0712` y `dir_resumen_tarde_1912` → `dir__resumen`.
 
 ## Cómo trabajar
 1. `git pull --ff-only` antes de editar (otra sesión también sube cambios).
@@ -43,6 +44,7 @@ Tablas `dir_columnas`, `dir_pendientes`, `dir_anexos` con RLS por propietario y 
 5. Commit con trailer `Co-Authored-By: Claude <noreply@anthropic.com>` y push.
 
 ## Reglas del negocio y de seguridad (no romper)
+- Permisos (2 ene 2027): las pantallas solo LEEN `fin_*`; toda escritura va por RPC `security definer`. Tabla o función nueva: dar solo los permisos que use. Quirófano solo inserta en `fin_pedidos`/`fin_tareas` y actualiza `recibido_at, notas`.
 - El PIN es la firma; entrada con usuario y contraseña. Solo el PIN del Director activa dispositivos para avisos; dispositivo de confianza (`fin_disp_confianza`) permite al Director borrar/editar pendientes sin PIN.
 - `fin_documentos` es inmutable (trigger `fin_log_inmutable`): solo inserts; para «verificar» se inserta otra fila.
 - No cambios destructivos de datos sin instrucción explícita del Director. Los informes de evaluación congelados son inmutables.

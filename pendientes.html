@@ -66,6 +66,13 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #dock{position:fixed;left:0;right:0;bottom:0;padding:10px 16px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;background:var(--sf);border-top:1px solid var(--br);z-index:5;justify-content:center}
 #dock .b{min-height:56px;font-size:16px;border-radius:14px}
 #dock .p{flex:1;max-width:420px}
+/* asistente */
+#asis{max-width:1468px;margin:4px auto 14px;width:calc(100% - 32px);background:var(--sf);border:1px solid var(--br);border-radius:12px;padding:12px 14px}
+#asis .n{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 10px;max-width:80ch}
+#asis form{display:flex;gap:8px;align-items:flex-end}
+#asis textarea{min-height:46px;flex:1;min-width:0}
+ol.ps{padding-left:20px;display:grid;gap:9px;margin:10px 0}
+.clv{font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere;background:var(--sf2);border:1px solid var(--br2);border-radius:9px;padding:10px;margin:6px 0;user-select:all}
 /* hoja */
 #vel{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10;display:flex;align-items:flex-end;justify-content:center}
 #hoja{background:var(--sf);width:100%;max-width:560px;max-height:94dvh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
@@ -116,8 +123,9 @@ textarea{resize:vertical;min-height:76px}
     <a class="b" href="coe-finanzas-v3.html#dash">Finanzas</a></header>
   <div id="graf"></div>
   <div class="ley"><span><i style="background:var(--dg)"></i>Vencidos</span><span><i style="background:var(--wn)"></i>Hoy</span><span><i style="background:var(--br2)"></i>Por venir o sin fecha</span><span><i style="background:var(--sc)"></i>Cumplidos en 7 días</span></div>
+  <section id="asis" aria-label="Claude"><div class="sub" id="asf"></div><p class="n" id="asn"></p><form id="fn"><textarea id="tn" rows="1" maxlength="4000" aria-label="Información para Claude" placeholder="Avance o dato nuevo"></textarea><button class="b">Enviar</button></form></section>
   <div id="cols"></div>
-  <div style="padding:0 16px;text-align:center"><button class="b" id="bcol">Agregar columna</button></div>
+  <div style="padding:0 16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="b p" id="bacc">Accesos rápidos y Siri</button><button class="b" id="bcol">Agregar columna</button></div>
 </main>
 <nav id="dock" hidden>
   <button class="b p" id="bvoz"><svg class="i"><use href="#i-mic"/></svg>Dictar pendiente</button>
@@ -137,7 +145,7 @@ const SB_URL = 'https://ckjkdenwqicdjvodflba.supabase.co', SB_KEY = 'sb_publisha
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PRI = { critico: 'Urgente', moderado: 'Moderado', no_critico: 'Sin prisa' }, ORD = { critico: 0, moderado: 1, no_critico: 2 }, TIP = { whatsapp: 'Chat de WhatsApp', transferencia: 'Comprobante', otro: 'Archivo' };
-let sb, yo = null, COLS = [], PEN = [], ANX = [], ABRE = {}, F = null, rec = null;
+let sb, yo = null, COLS = [], PEN = [], ANX = [], NOT = [], ABRE = {}, F = null, rec = null;
 const p2 = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate());
 const hoy = () => iso(new Date());
@@ -220,12 +228,45 @@ function destino() {
 }
 async function cargar() {
   const d7 = new Date(Date.now() - 7 * 864e5).toISOString();
-  const [c, p, a] = await Promise.all([sb.from('dir_columnas').select('*').eq('activa', true).order('orden'),
-    sb.from('dir_pendientes').select('*').or('estado.eq.abierto,and(estado.eq.cumplido,cumplido_at.gte.' + d7 + ')').limit(1000), sb.from('dir_anexos').select('*').order('created_at').limit(1000)]);
+  const [c, p, a, n] = await Promise.all([sb.from('dir_columnas').select('*').eq('activa', true).order('orden'),
+    sb.from('dir_pendientes').select('*').or('estado.eq.abierto,and(estado.eq.cumplido,cumplido_at.gte.' + d7 + ')').limit(1000), sb.from('dir_anexos').select('*').order('created_at').limit(1000), sb.from('dir_notas').select('*').order('created_at', { ascending: false }).limit(20)]);
   const e = c.error || p.error || a.error;
   if (e) { toast('No se pudieron cargar los pendientes. Revise internet.'); return false; }
-  COLS = c.data; PEN = p.data; ANX = a.data; pintar(); return true;
+  COLS = c.data; PEN = p.data; ANX = a.data; NOT = n.data || []; asistente(); pintar(); return true;
 }
+
+// ══ CLAUDE: su resumen y lo que el Director le informa (lo lee dos veces al día) ══
+function asistente() {
+  const r = NOT.find(n => n.autor === 'claude'), m = NOT.filter(n => n.autor === 'director' && !n.leida_at).length;
+  $('asf').textContent = r ? 'Claude · ' + new Date(r.created_at).toLocaleString('es-MX', { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : 'Claude';
+  $('asn').textContent = (r ? r.texto : 'Cada mañana dejo aquí su resumen del día.') + (m ? `\n\n${m === 1 ? 'Tengo 1 nota suya' : 'Tengo ' + m + ' notas suyas'} por leer.` : '');
+}
+$('fn').onsubmit = async e => {
+  e.preventDefault(); const t = $('tn').value.trim(); if (!t) return; const b = $('fn').querySelector('button'); b.disabled = true;
+  const { data, error } = await sb.from('dir_notas').insert({ propietario: yo, autor: 'director', texto: t }).select().single(); b.disabled = false;
+  if (error) return toast(falla(error)); NOT.unshift(data); $('tn').value = ''; asistente(); toast('Enviado. Lo leo en mi próxima revisión.');
+};
+// ══ ACCESOS: Siri, teléfono y computadora ══
+$('bacc').onclick = () => {
+  F = { arch: [] };
+  $('hoja').innerHTML = `<h2 id="ht">Accesos rápidos</h2>
+   <div class="l">iPhone: «Oye Siri, mis pendientes»</div><p class="sub">Dicta, guarda y Siri le contesta, sin abrir nada.</p>
+   <div id="kz"><button type="button" class="b p" id="kg" style="margin-top:10px;width:100%">Crear mi clave</button></div>
+   <ol class="ps"><li>Abra la app <b>Atajos</b> y toque <b>+</b>.</li><li>Agregue la acción <b>Dictar texto</b>.</li><li>Agregue <b>Obtener contenido de URL</b> y pegue el enlace. En <b>Método</b> elija <b>POST</b>; en <b>Cuerpo de la solicitud</b>, <b>JSON</b>.</li><li>Agregue dos campos de tipo Texto: <b>clave</b> (pegue su clave) y <b>texto</b> (elija la variable <b>Texto dictado</b>).</li><li>Agregue <b>Leer texto</b>.</li><li>Póngale de nombre <b>Mis pendientes</b>.</li></ol>
+   <p class="sub">También puede decir «¿qué tengo hoy?», «ya pagué la renta» o «nota: el ingeniero aceptó el descuento».</p>
+   <div class="l">Icono en el iPhone</div><p class="sub">En Safari toque Compartir y luego Agregar a inicio.</p>
+   <div class="l">Computadora</div><p class="sub">En Chrome o Edge abra esta página y use <b>Instalar</b> en la barra de direcciones. Con clic derecho en el icono aparece <b>Dictar pendiente</b>. Dentro, la tecla <b>D</b> dicta y la <b>N</b> escribe.</p>
+   <div class="pie"><button type="button" class="b d" id="kd">Desactivar Siri</button><button type="button" class="b" id="fx" style="flex:1">Cerrar</button></div>`;
+  $('vel').hidden = false; document.body.style.overflow = 'hidden'; $('hoja').scrollTop = 0; $('fx').onclick = cerrar;
+  $('kg').onclick = async () => {
+    const { data, error } = await sb.rpc('dir_voz_clave'); if (error) return toast('No se pudo crear la clave.');
+    const U = SB_URL + '/functions/v1/dir-voz', cop = (i, v) => { $(i).onclick = async () => { try { await navigator.clipboard.writeText(v); toast('Copiado'); } catch { toast('Mantenga presionado el texto para copiarlo.'); } }; };
+    $('kz').innerHTML = `<div class="l">Enlace</div><div class="clv">${U}</div><button type="button" class="b" id="k1">Copiar enlace</button><div class="l">Clave</div><div class="clv">${esc(data)}</div><button type="button" class="b" id="k2">Copiar clave</button><p class="sub" style="margin-top:8px">La clave se muestra solo esta vez y es personal. Crear otra desactiva la anterior.</p>`;
+    cop('k1', U); cop('k2', data);
+  };
+  $('kd').onclick = async () => { const { error } = await sb.rpc('dir_voz_desactivar'); toast(error ? 'No se pudo desactivar.' : 'Siri desactivado'); };
+};
+addEventListener('keydown', e => { if (!yo || F || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; const k = e.key.toLowerCase(); if (k === 'd' || k === 'n') { e.preventDefault(); $(k === 'd' ? 'bvoz' : 'besc').click(); } });
 
 // ══ TABLERO ══
 const nomCol = c => c.sede + ' · ' + c.grupo;
@@ -292,7 +333,7 @@ function abrir(p, voz) {
 }
 function marca() { $('hoja').querySelectorAll('[data-g] button').forEach(b => b.setAttribute('aria-pressed', F[b.parentNode.dataset.g] === b.dataset.v)); }
 function cerrar() { if (rec) { const r = rec; rec = null; r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch { } } $('vel').hidden = true; document.body.style.overflow = ''; F = null; }
-$('vel').onclick = e => { if (e.target === $('vel') && !$('ft').value.trim()) cerrar(); };
+$('vel').onclick = e => { if (e.target === $('vel') && !$('kz') && !$('ft').value.trim()) cerrar(); };
 addEventListener('keydown', e => { if (e.key === 'Escape' && F) cerrar(); });
 function dictar() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
